@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.97.3] - 2026-11-28
+- Modification : limite de requêtes d'un fournisseur plafonnée par la plus basse des limites `x-ratelimit-*-limit-requests` de ses réponses, partagée entre les instances de clotr.
+
 ## [0.97.2] - 2026-11-28
 - Correction : appels MCP d'un serveur hébergé sur l'hôte d'un fournisseur (gateway) soumis à sa limite `max_requests_per_minute` et à sa pause partagée ; réponse « Rate limit exceeded » attendue puis rejouée (3 essais), export de document compris.
 

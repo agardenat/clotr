@@ -3,9 +3,12 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,18 +21,20 @@ const rateWindow = time.Minute + time.Second
 var rateDir = func() string { return filepath.Join(config.StateDir(), "clotr", "rate") }
 
 type rateGate struct {
-	mu    sync.Mutex
-	limit int
-	sent  []time.Time
-	until time.Time
-	file  *os.File
-	now   func() time.Time
-	after func(time.Duration) <-chan time.Time
+	mu      sync.Mutex
+	limit   int
+	learned int
+	sent    []time.Time
+	until   time.Time
+	file    *os.File
+	now     func() time.Time
+	after   func(time.Duration) <-chan time.Time
 }
 
 type rateState struct {
 	Sent  []time.Time `json:"sent"`
 	Until time.Time   `json:"until"`
+	Limit int         `json:"limit,omitempty"`
 }
 
 func newRateGate(limit int) *rateGate {
@@ -57,10 +62,10 @@ func (g *rateGate) shared(fn func()) {
 		if json.Unmarshal(data, &st) != nil {
 			st = rateState{}
 		}
-		g.sent, g.until = st.Sent, st.Until
+		g.sent, g.until, g.learned = st.Sent, st.Until, st.Limit
 	}
 	fn()
-	if data, err := json.Marshal(rateState{Sent: g.sent, Until: g.until}); err == nil {
+	if data, err := json.Marshal(rateState{Sent: g.sent, Until: g.until, Limit: g.learned}); err == nil {
 		_ = filelock.WriteLocked(g.file, data)
 	}
 }
@@ -70,7 +75,11 @@ func (g *rateGate) delay() time.Duration {
 	if now.Before(g.until) {
 		return g.until.Sub(now)
 	}
-	if g.limit <= 0 {
+	limit := g.limit
+	if g.learned > 0 && (limit <= 0 || g.learned < limit) {
+		limit = g.learned
+	}
+	if limit <= 0 {
 		return 0
 	}
 	cut := now.Add(-rateWindow)
@@ -79,7 +88,7 @@ func (g *rateGate) delay() time.Duration {
 		i++
 	}
 	g.sent = g.sent[i:]
-	if len(g.sent) < g.limit {
+	if len(g.sent) < limit {
 		g.sent = append(g.sent, now)
 		return 0
 	}
@@ -114,6 +123,29 @@ func (g *rateGate) block(d time.Duration) {
 			g.until = until
 		}
 	})
+}
+
+func (g *rateGate) learn(n int) {
+	if n <= 0 {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.shared(func() { g.learned = n })
+}
+
+func parseRateLimit(h http.Header) int {
+	best := 0
+	for k, vs := range h {
+		k = strings.ToLower(k)
+		if !strings.HasPrefix(k, "x-ratelimit-") || !strings.HasSuffix(k, "-limit-requests") || len(vs) == 0 {
+			continue
+		}
+		if n, err := strconv.Atoi(strings.TrimSpace(vs[0])); err == nil && n > 0 && (best == 0 || n < best) {
+			best = n
+		}
+	}
+	return best
 }
 
 var limitResets = regexp.MustCompile(`[Ll]imit resets at:? (\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}) UTC`)

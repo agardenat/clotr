@@ -135,6 +135,7 @@ type Response struct {
 	Usage          Usage    `json:"usage"`
 	Cost           Cost     `json:"-"`
 	ReasoningChars int      `json:"-"`
+	RateLimit      int      `json:"-"`
 }
 
 type Cost struct {
@@ -179,6 +180,7 @@ type APIError struct {
 	Status     int
 	Body       string
 	RetryAfter time.Duration
+	RateLimit  int
 }
 
 func RetryAfter(err error) time.Duration {
@@ -321,7 +323,7 @@ func apiError(resp *http.Response) error {
 	if ra == 0 && resp.StatusCode == http.StatusTooManyRequests {
 		ra = parseLimitReset(string(data), time.Now().UTC())
 	}
-	return &APIError{Status: resp.StatusCode, Body: httpx.Snippet(data, 500), RetryAfter: ra}
+	return &APIError{Status: resp.StatusCode, Body: httpx.Snippet(data, 500), RetryAfter: ra, RateLimit: parseRateLimit(resp.Header)}
 }
 
 func (c *Client) Chat(ctx context.Context, req Request) (*Response, error) {
@@ -377,6 +379,7 @@ func decodeResponse(resp *http.Response) (*Response, error) {
 		return nil, &APIError{Status: 502, Body: i18n.T("llm.no_choices")}
 	}
 	out.Cost = parseCost(resp.Header)
+	out.RateLimit = parseRateLimit(resp.Header)
 	return &out, nil
 }
 
@@ -544,7 +547,7 @@ func (c *Client) chatStream(ctx context.Context, req Request) (*Response, error)
 		acc := tools[idx]
 		msg.ToolCalls = append(msg.ToolCalls, ToolCall{ID: acc.id, Type: "function", Function: FunctionCall{Name: acc.name, Arguments: acc.args.String()}})
 	}
-	return &Response{Choices: []Choice{{Message: msg, FinishReason: finish}}, Usage: usage, Cost: parseCost(resp.Header), ReasoningChars: progress.ReasoningChars}, nil
+	return &Response{Choices: []Choice{{Message: msg, FinishReason: finish}}, Usage: usage, Cost: parseCost(resp.Header), ReasoningChars: progress.ReasoningChars, RateLimit: parseRateLimit(resp.Header)}, nil
 }
 
 type Chatter interface {
@@ -587,8 +590,14 @@ func (p *Pool) Chat(ctx context.Context, provider string, req Request) (*Respons
 	}
 	resp, err := c.Chat(ctx, req)
 	var api *APIError
-	if errors.As(err, &api) && api.Status == http.StatusTooManyRequests {
-		gate.block(api.RetryAfter)
+	switch {
+	case resp != nil:
+		gate.learn(resp.RateLimit)
+	case errors.As(err, &api):
+		gate.learn(api.RateLimit)
+		if api.Status == http.StatusTooManyRequests {
+			gate.block(api.RetryAfter)
+		}
 	}
 	return resp, err
 }

@@ -129,7 +129,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 - Planner en tâches JSON avec dépendances, sous-agents concurrents, synthèse Markdown.
 - Arrêt d'une tâche sur absence de progression (`stall_steps`), `max_steps` en plafond.
 - Contrôle des preuves dans les réponses, vérification des constats CRITIQUE et MAJEUR.
-- Relances sur 408/425/429/5xx, `persistent_retry`, `max_requests_per_minute` partagé sur le poste.
+- Relances sur 408/425/429/5xx, `persistent_retry`, `max_requests_per_minute` partagé sur le poste, plafonné par la plus basse des limites `x-ratelimit-*-limit-requests` renvoyées par le fournisseur ; serveurs MCP hébergés sur l'hôte d'un fournisseur soumis à la même limite.
 - `reasoning_effort` par rôle et par modèle, abaissé si la sortie est épuisée.
 - Streaming SSE, `idle_timeout`, `request_timeout`.
 - Budget par provider (`/key/info` LiteLLM), coût par run.

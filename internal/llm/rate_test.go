@@ -213,3 +213,67 @@ func TestGateLimitedBlocksUntilReset(t *testing.T) {
 		t.Fatalf("pause par défaut %v", g2.g.delay())
 	}
 }
+
+func TestParseRateLimit(t *testing.T) {
+	h := http.Header{}
+	if parseRateLimit(h) != 0 {
+		t.Fatal("aucun en-tête")
+	}
+	h.Set("X-Ratelimit-Api_key-Limit-Requests", "30")
+	h.Set("X-Ratelimit-Team_member-Limit-Requests", "60")
+	h.Set("X-Ratelimit-Api_key-Remaining-Requests", "2")
+	h.Set("X-Ratelimit-Api_key-Limit-Tokens", "1000")
+	if got := parseRateLimit(h); got != 30 {
+		t.Fatalf("limite %d, 30 attendue", got)
+	}
+}
+
+func TestLearnedLimitCapsConfiguredLimit(t *testing.T) {
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	g := newRateGate(60)
+	g.now = func() time.Time { return now }
+	g.learn(2)
+	if g.delay() != 0 || g.delay() != 0 {
+		t.Fatal("deux appels attendus sans attente")
+	}
+	if d := g.delay(); d <= 0 {
+		t.Fatalf("troisième appel sans attente : %v", d)
+	}
+	u := newRateGate(0)
+	u.now = func() time.Time { return now }
+	u.learn(1)
+	if u.delay() != 0 || u.delay() <= 0 {
+		t.Fatal("limite apprise ignorée sans limite configurée")
+	}
+}
+
+func TestLearnedLimitShared(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	a := newSharedRateGate(60, "gw")
+	a.learn(30)
+	b := newSharedRateGate(60, "gw")
+	b.mu.Lock()
+	b.shared(func() {})
+	b.mu.Unlock()
+	if b.learned != 30 {
+		t.Fatalf("limite partagée %d", b.learned)
+	}
+}
+
+func TestPoolLearnsLimitFromHeaders(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("x-ratelimit-api_key-limit-requests", "30")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`))
+	}))
+	defer srv.Close()
+	cfg := &config.Config{Providers: []config.Provider{{Name: "gw", BaseURL: srv.URL, MaxConcurrency: 1, MaxRequestsPerMinute: 60}}}
+	p := NewPool(cfg, srv.Client())
+	if _, err := p.Chat(context.Background(), "gw", Request{Model: "m", Messages: []Message{{Role: "user", Content: "x"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.gates["gw"].learned; got != 30 {
+		t.Fatalf("limite apprise %d", got)
+	}
+}
