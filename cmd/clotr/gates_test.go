@@ -15,6 +15,7 @@ func TestProviderGatesByHost(t *testing.T) {
 	gate := providerGates(cfg)
 	a := gate(config.MCPServer{Name: "docs", URL: "https://Gateway.example.test/api/v1/docs/mcp"})
 	b := gate(config.MCPServer{Name: "search", URL: "https://gateway.example.test/api/v1/search/mcp"})
+	t.Cleanup(func() { _ = a.Close() })
 	if a == nil || a != b {
 		t.Fatalf("même fournisseur attendu : %p %p", a, b)
 	}

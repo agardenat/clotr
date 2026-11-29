@@ -252,6 +252,7 @@ func TestLearnedLimitShared(t *testing.T) {
 	a := newSharedRateGate(60, "gw")
 	a.learn(30)
 	b := newSharedRateGate(60, "gw")
+	t.Cleanup(func() { _ = a.file.Close(); _ = b.file.Close() })
 	b.mu.Lock()
 	b.shared(func() {})
 	b.mu.Unlock()

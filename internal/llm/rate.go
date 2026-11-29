@@ -177,6 +177,13 @@ func SharedGate(limit int, provider string) *Gate {
 	return &Gate{g: newSharedRateGate(limit, provider)}
 }
 
+func (g *Gate) Close() error {
+	if g == nil || g.g.file == nil {
+		return nil
+	}
+	return g.g.file.Close()
+}
+
 func (g *Gate) Wait(ctx context.Context) error {
 	return g.g.wait(ctx)
 }
