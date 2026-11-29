@@ -26,6 +26,10 @@ func TestOverlayRestrictedWhenIntegrityActive(t *testing.T) {
 		{name: "templates", body: "templates:\n  dir: /tmp/x\n", bad: "templates"},
 		{name: "startup", body: "startup: ~\n", bad: "startup"},
 		{name: "instance commands", body: "instances:\n  - name: i\n    commands: {allow: [rm]}\n", bad: "instances.commands"},
+		{name: "shell auth", client: true, body: "name: acme\nprojects:\n  - name: p\n    instances:\n      - name: i\n        shell:\n          auth: {user_vault: \"s:1#username\", password_vault: \"s:1#password\"}\n"},
+		{name: "shell auth label", body: "instances:\n  - name: i\n    shell:\n      auth: {label: other}\n", bad: "instances.shell.auth.label"},
+		{name: "shell then", body: "instances:\n  - name: i\n    shell:\n      then: [sh]\n", bad: "instances.shell.then"},
+		{name: "shell removed", body: "instances:\n  - name: i\n    shell: ~\n", bad: "instances.shell"},
 		{name: "instance shell", body: "instances:\n  - name: i\n    shell: {command: [sh]}\n", bad: "instances.shell"},
 		{name: "mcp command", body: "mcp:\n  - name: m\n    command: /bin/sh\n", bad: "mcp.command"},
 		{name: "mcp alias allow", body: "mcp:\n  - name: m\n    servers:\n      - alias: a\n        allow: [send]\n", bad: "mcp.servers.allow"},
@@ -79,5 +83,21 @@ func TestOverlayProviderRateMerged(t *testing.T) {
 	}
 	if len(c.Providers) != 2 || c.Providers[0].MaxRequestsPerMinute != 60 || c.Providers[0].BaseURL != "http://a/v1" || c.Providers[0].MaxConcurrency != 2 {
 		t.Fatalf("providers: %+v", c.Providers)
+	}
+}
+
+func TestOverlayShellAuthMerged(t *testing.T) {
+	path := writeTree(t, map[string]string{
+		"config.yaml":             "providers:\n  - name: a\n    base_url: http://a/v1\n",
+		"clients/acme.yaml":       "name: acme\ninstances:\n  - name: acme-k8s\n    template: k8s\n    shell:\n      command: [jump, h1]\n      then: [\"exec ssh %h\"]\n      auth: {label: ssh via h1, hint: compte}\n",
+		"local/clients/acme.yaml": "instances:\n  - name: acme-k8s\n    shell:\n      auth: {password_vault: \"s:1#password\"}\n",
+	})
+	c, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sh := c.Instances[0].Shell
+	if sh == nil || sh.Auth == nil || strings.Join(sh.Command, " ") != "jump h1" || len(sh.Then) != 1 || sh.Auth.Label != "ssh via h1" || sh.Auth.Hint != "compte" || sh.Auth.PasswordVault != "s:1#password" {
+		t.Fatalf("shell: %+v auth %+v", sh, sh.Auth)
 	}
 }

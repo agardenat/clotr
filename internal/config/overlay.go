@@ -51,7 +51,9 @@ var (
 	overlayConfig   = []string{"language", "ui_language", "params", "instances", "mcp", "secrets", "providers"}
 	overlayClient   = []string{"name", "label", "aliases", "context", "vars", "params", "cve_sources", "instances", "projects"}
 	overlayProject  = []string{"name", "label", "aliases", "context", "vars", "params", "instances"}
-	overlayInstance = []string{"name", "template", "enabled", "params", "describes"}
+	overlayInstance = []string{"name", "template", "enabled", "params", "describes", "shell"}
+	overlayShell    = []string{"auth"}
+	overlayAuth     = []string{"user", "user_env", "user_vault", "password_env", "password_vault"}
 	overlaySecret   = []string{"name", "template", "enabled", "params"}
 	overlayMCP      = []string{"name", "enabled", "servers"}
 	overlayAlias    = []string{"alias", "name", "enabled", "auth"}
@@ -86,6 +88,12 @@ func overlayKeys(path string, n *yaml.Node, at string, allowed []string) error {
 		if !slices.Contains(allowed, k) {
 			return integrity.Overlay(path, name)
 		}
+		if k == "shell" {
+			if err := overlayShellAuth(path, v, name); err != nil {
+				return err
+			}
+			continue
+		}
 		var item []string
 		switch k {
 		case "instances":
@@ -116,6 +124,21 @@ func overlayKeys(path string, n *yaml.Node, at string, allowed []string) error {
 			if err := overlayKeys(path, it, name, item); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+func overlayShellAuth(path string, n *yaml.Node, at string) error {
+	if n.Kind == yaml.AliasNode && n.Alias != nil {
+		n = n.Alias
+	}
+	if err := overlayKeys(path, n, at, overlayShell); err != nil {
+		return err
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if err := overlayKeys(path, n.Content[i+1], at+"."+n.Content[i].Value, overlayAuth); err != nil {
+			return err
 		}
 	}
 	return nil

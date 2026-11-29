@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.97.4] - 2026-11-29
+- Ajout : `shell.auth` d'une instance surchargeable dans `local/` sous contrôle d'intégrité, limité à `user`, `user_env`, `user_vault`, `password_env`, `password_vault`.
+
 ## [0.97.3] - 2026-11-28
 - Modification : limite de requêtes d'un fournisseur plafonnée par la plus basse des limites `x-ratelimit-*-limit-requests` de ses réponses, partagée entre les instances de clotr.
 
