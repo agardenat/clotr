@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -186,6 +188,9 @@ func cmdSecretsCheck(ctx context.Context, o *options, targets []string, w io.Wri
 			err = in.CheckCredentials(ctx)
 			in.Close()
 		}
+		if err != nil {
+			err = withUnsetVars(err, cfg.RefVarsFor(ic))
+		}
 		report(ic.Name, err)
 	}
 	if failed > 0 {
@@ -216,4 +221,25 @@ func cmdSecretsTest(ctx context.Context, o *options, ref string, w io.Writer) er
 		fmt.Fprintln(w, i18n.T("cli.secrets.account", u))
 	}
 	return nil
+}
+
+func withUnsetVars(err error, refs []config.RefVar) error {
+	var names []string
+	for _, r := range refs {
+		if !r.Invalid && !slices.Contains(names, r.Var) {
+			names = append(names, r.Var)
+		}
+	}
+	if len(names) == 0 {
+		return err
+	}
+	return errors.New(i18n.T("cli.secrets.check.unset", err, strings.Join(names, ", ")))
+}
+
+func warnRefVars(cfg *config.Config, warn func(string)) {
+	for _, r := range cfg.RefVars {
+		if r.Invalid {
+			warn(i18n.T("cli.warn.ref_var", r.Owner, r.Key, r.Var, r.Value))
+		}
+	}
 }

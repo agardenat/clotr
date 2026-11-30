@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.98.0] - 2026-11-30
+- Ajout : `${VAR}` dans un champ `*_vault` de la configuration remplacé par la variable d'environnement (`<id>[#<champ>]`), référence ignorée si la variable est absente ; valeur invalide signalée au démarrage ; variables manquantes indiquées par `clotr secrets check`.
+
 ## [0.97.4] - 2026-11-29
 - Ajout : `shell.auth` d'une instance surchargeable dans `local/` sous contrôle d'intégrité, limité à `user`, `user_env`, `user_vault`, `password_env`, `password_vault`.
 

@@ -86,6 +86,7 @@ type Config struct {
 	Compliance   map[string]Compliance `yaml:"compliance"`
 	CVE          CVEConf               `yaml:"cve"`
 	ReportModels map[string]string     `yaml:"report_models"`
+	RefVars      []RefVar              `yaml:"-"`
 }
 
 type Compliance struct {
@@ -693,12 +694,17 @@ func parse(data []byte, clientsDir, localDir string) (*Config, error) {
 			return nil, err
 		}
 	}
+	data, refs, err := expandRefVars(data)
+	if err != nil {
+		return nil, fmt.Errorf("config: %w", err)
+	}
 	var c Config
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&c); err != nil {
 		return nil, fmt.Errorf("config: %w", err)
 	}
+	c.RefVars = refs
 	if ValidUILanguage(c.UILang) {
 		i18n.DefaultUI(c.UILang)
 	}
@@ -756,6 +762,11 @@ func (c *Config) loadClients(dir, localDir string) error {
 				f = f + " + " + l
 			}
 		}
+		data, refs, err := expandRefVars(data)
+		if err != nil {
+			return fmt.Errorf("client %s: %w", f, err)
+		}
+		c.RefVars = append(c.RefVars, refs...)
 		var cl Client
 		dec := yaml.NewDecoder(bytes.NewReader(data))
 		dec.KnownFields(true)

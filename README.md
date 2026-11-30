@@ -200,6 +200,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 - Identifiants saisis conservés dans `cubbyhole/`.
 - Références `<source>:<ref>` vers une source de la section `secrets` dans tout champ `*_vault`.
 - `user_vault` : compte lu dans une référence, à côté de `password_vault`.
+- `${VAR}` dans un champ `*_vault` : remplacé par la variable d'environnement, valeur `<id>[#<champ>]` ; variable absente ou valeur invalide : référence ignorée (variable `*_env` puis saisie), variable manquante indiquée par `clotr secrets check`.
 - Clé SSH `key_vault` : champ `#champ` de la référence, sinon `key_field` du connecteur ou du tunnel, sinon `private_key`.
 - `auth.oauth2` client credentials ou password sur les connecteurs `http`.
 - `proxy_auth` : proxy authentifié sur les connecteurs `http`.

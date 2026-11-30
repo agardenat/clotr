@@ -76,3 +76,15 @@ func TestSecretsCheckTunnelURL(t *testing.T) {
 		t.Fatalf("instance derrière tunnel : %v\n%s", err, out.String())
 	}
 }
+
+func TestWithUnsetVars(t *testing.T) {
+	base := os.ErrNotExist
+	if got := withUnsetVars(base, nil); got != base {
+		t.Fatalf("%v", got)
+	}
+	refs := []config.RefVar{{Var: "A"}, {Var: "B", Invalid: true}, {Var: "A"}, {Var: "C"}}
+	got := withUnsetVars(base, refs).Error()
+	if !strings.Contains(got, "A, C") || strings.Contains(got, "B") || !strings.HasPrefix(got, base.Error()) {
+		t.Fatalf("%s", got)
+	}
+}

@@ -79,6 +79,8 @@ var cliMsgs = map[string]msg{
 	"cli.secrets.check.source":       {"secret source %s", "source de secrets %s"},
 	"cli.secrets.check.ok":           {"ok  %s", "ok  %s"},
 	"cli.secrets.check.ko":           {"KO  %s: %v", "KO  %s : %v"},
+	"cli.secrets.check.unset":        {"%s (unset environment variables: %s)", "%s (variables d'environnement non définies : %s)"},
+	"cli.warn.ref_var":               {"%s, %s: environment variable %s holds %q, expected <id>[#<field>], reference ignored", "%s, %s : la variable d'environnement %s vaut %q, attendu <id>[#<champ>], référence ignorée"},
 	"cli.secrets.check.none":         {"no enabled instance matches %s", "aucune instance active ne correspond à %s"},
 	"cli.secrets.check.failed":       {"%d item(s) would need a prompt or a fix", "%d élément(s) demanderaient une saisie ou une correction"},
 	"cli.warn.secrets_off":           {"secret source %s: %v", "source de secrets %s : %v"},

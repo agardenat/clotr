@@ -480,6 +480,7 @@ func loadConfig(o *options) (*config.Config, error) {
 		}
 		cfg, _ = runStartup(ctx, path, cfg, false, o.quiet, os.Stderr)
 	}
+	warnRefVars(cfg, func(msg string) { fmt.Fprintln(os.Stderr, i18n.T("cli.warning"), msg) })
 	applyVaultEnv(cfg.Vault)
 	creds.UseVaultStore(cfg.Vault.CredentialsCache)
 	registerSecretSources(cfg, func(msg string) { fmt.Fprintln(os.Stderr, i18n.T("cli.warning"), msg) })
