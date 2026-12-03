@@ -2426,7 +2426,7 @@ func scopeFromAudit(path string, instances []config.Instance) (clients, projects
 }
 
 func clientDocument(t session.Turn) bool {
-	return t.DAT == dat.Clean
+	return t.DAT == dat.Clean || t.Mode == report.ModeMinutes
 }
 
 func stripRequest(md string) string {

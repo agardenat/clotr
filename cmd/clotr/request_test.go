@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/agardenat/clotr/internal/dat"
+	"github.com/agardenat/clotr/internal/report"
 	"github.com/agardenat/clotr/internal/session"
 )
 
@@ -41,6 +42,10 @@ func TestWithRequestClientDocument(t *testing.T) {
 	}
 	if got := withRequest("> dat clean du client acme\n\n---\n\n"+md, clean); strings.Contains(got, "acme") || !strings.Contains(got, "Texte.") {
 		t.Fatalf("rapport existant : %q", got)
+	}
+	minutes := []session.Turn{{N: 1, Request: "compte rendu du comité acme", Mode: report.ModeMinutes}}
+	if got := withRequest("> compte rendu du comité acme\n\n---\n\n# Compte rendu\n\nTexte.\n", minutes); strings.Contains(got, "acme") || !strings.Contains(got, "Texte.") {
+		t.Fatalf("demande citée dans un compte rendu : %q", got)
 	}
 	drift := []session.Turn{{N: 1, Request: "dat drift du client acme", DAT: dat.Drift}}
 	if got := withRequest(md, drift); !strings.HasPrefix(got, "> dat drift du client acme") {

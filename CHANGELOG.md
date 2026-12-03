@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.100.0] - 2026-12-03
+- Modification : compte rendu de réunion `--minutes`/`--cr` court et par sujet (800 mots visés), suivi d'un tableau d'actions et des points à confirmer ; sans horodatage (rétabli par `--with-evidence`), alias, section vide ni demande citée.
+- Modification : ordre du jour et dernier compte rendu reçu avant la réunion toujours lus en entier, avec leur date, leur auteur et leur objet dans les constats, ou signalés introuvables.
+
 ## [0.99.0] - 2026-12-03
 - Modification : mode incident (`--incident`, `--panic`, ou repris de la session) conservé quand le ticket est une demande de changement.
 - Modification : rapports `--incident`/`--panic` et `--change` réduits à un verdict, l'existant, les étapes et les points à valider, limités à l'objet du ticket ; sans section, en-tête de ticket, demande citée ni tableau des tickets liés ; plan limité à ce qui manque pour répondre.

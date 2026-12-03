@@ -154,7 +154,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 - Mise à jour : documentation de l'éditeur, prérequis mesurés, modèle `upgrade`.
 - Suivi : sources déclarées par `watch_source`, capture sans modèle, modèle `watch`.
 - Relevés système : sondes `system`, `cpu`, `memory`, `disk`, `network`, `connections`, attribution de l'iowait.
-- Compte rendu de réunion : transcription, décisions, actions, suivi du compte rendu précédent, modèle `minutes`.
+- Compte rendu de réunion : court, par sujet, suivi des actions (responsable, échéance), modèle `minutes`.
 - CVE : fiches depuis les sources officielles, cache des fiches (établi aussi par `clotr cve` sur les distributions de tous les clients), `cve_report` par actif, récapitulatif des positifs (.md, et document client au format de `--export`).
 - DAT et schéma : plan fixe par instance, variantes `iac`, `drift`, `clean`, rendu drawio et PNG.
 - Réponse directe : un agent, sans planner.

@@ -31,7 +31,7 @@ func TestMinutesPlanRolesAndRules(t *testing.T) {
 	if !strings.Contains(o.modeRule(), "Mode compte rendu de réunion : lis la transcription entière") {
 		t.Fatalf("consigne des agents absente : %q", o.modeRule())
 	}
-	if sys := tl.system["synthesizer"]; !strings.Contains(sys, "rédige le compte rendu de réunion") || !strings.Contains(sys, "## 3. Suivi du compte rendu précédent") {
+	if sys := tl.system["synthesizer"]; !strings.Contains(sys, "le compte rendu de la réunion, prêt à être envoyé") || !strings.Contains(sys, "| Action | Responsable | Échéance |") {
 		t.Fatalf("modèle de rapport minutes absent : %q", sys)
 	}
 }
@@ -65,7 +65,7 @@ func TestMinutesReportWithoutEvidenceByDefault(t *testing.T) {
 	if got != want {
 		t.Fatalf("compte rendu client :\n%q\nattendu :\n%q", got, want)
 	}
-	if sys := o.synthesizerSystem(); !strings.Contains(sys, "ne cite aucun identifiant de preuve [Exxx]") {
+	if sys := o.synthesizerSystem(); !strings.Contains(sys, "Ce rapport ne cite aucune preuve") || !strings.Contains(sys, "il ne dit pas comment il a été établi") {
 		t.Fatalf("consigne client absente : %q", sys)
 	}
 	o.CiteEvidence = true
@@ -73,7 +73,7 @@ func TestMinutesReportWithoutEvidenceByDefault(t *testing.T) {
 	if !strings.Contains(got, "["+id+"] [00:12:03]") || !strings.Contains(got, "Annexe") && !strings.Contains(got, "Appendix") {
 		t.Fatalf("preuves demandées absentes : %q", got)
 	}
-	if sys := o.synthesizerSystem(); strings.Contains(sys, "ne cite aucun identifiant de preuve [Exxx]") || !strings.Contains(sys, "Cite les preuves [Exxx]") {
+	if sys := o.synthesizerSystem(); strings.Contains(sys, "il ne dit pas comment il a été établi") || !strings.Contains(sys, "cite-les [Exxx]") {
 		t.Fatalf("consigne avec preuves : %q", sys)
 	}
 	o.Minutes, o.CiteEvidence = false, false
