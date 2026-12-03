@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.101.0] - 2026-12-03
+- Ajout : primitive `notice(text)` des templates, ligne affichée pendant le run (tableau, `--plain`, conversation, `--progress-json`) et écrite dans l'audit, une fois par message ; `notices()` dans les tests de templates.
+- Modification : compte rendu de réunion sans numérotation, un sujet par puce et ses points en sous-puces, tableaux de planning et de correspondance dans leur section.
+
 ## [0.100.0] - 2026-12-03
 - Modification : compte rendu de réunion `--minutes`/`--cr` court et par sujet (800 mots visés), suivi d'un tableau d'actions et des points à confirmer ; sans horodatage (rétabli par `--with-evidence`), alias, section vide ni demande citée.
 - Modification : ordre du jour et dernier compte rendu reçu avant la réunion toujours lus en entier, avec leur date, leur auteur et leur objet dans les constats, ou signalés introuvables.

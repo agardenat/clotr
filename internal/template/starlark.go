@@ -21,8 +21,10 @@ import (
 	"go.starlark.net/syntax"
 
 	"github.com/agardenat/clotr/internal/access"
+	"github.com/agardenat/clotr/internal/driver/ssh"
 	"github.com/agardenat/clotr/internal/i18n"
 	"github.com/agardenat/clotr/internal/integrity"
+	"github.com/agardenat/clotr/internal/tools"
 )
 
 var maxScriptSteps uint64 = 500_000_000
@@ -59,7 +61,7 @@ const (
 	localLoading  = "clotr.loading"
 )
 
-var scriptPredeclared = []string{"http", "mcp", "ssh", "jq", "json", "time", "math", "crypto", "vault", "base64", "file", "env", "parallel", "catch", "sprintf", "logstats", "redact", "instance", "tool", "struct", "re", "url", "compact_json", "yaml", "sleep", "drawio"}
+var scriptPredeclared = []string{"http", "mcp", "ssh", "jq", "json", "time", "math", "crypto", "vault", "base64", "file", "env", "parallel", "catch", "sprintf", "logstats", "redact", "instance", "tool", "struct", "re", "url", "compact_json", "yaml", "sleep", "drawio", "notice"}
 
 func checkScript(t *Template) error {
 	known := func(name string) bool {
@@ -113,7 +115,27 @@ func (in *Instance) basePredeclared() starlark.StringDict {
 		"yaml":         yamlModule,
 		"sleep":        starlark.NewBuiltin("sleep", in.builtinSleep),
 		"drawio":       drawioModule,
+		"notice":       starlark.NewBuiltin("notice", in.builtinNotice),
 	}
+}
+
+const maxNotice = 300
+
+func (in *Instance) builtinNotice(thread *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	var text string
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "text", &text); err != nil {
+		return nil, err
+	}
+	ctx := threadCtx(thread)
+	msg := strings.Join(strings.Fields(ssh.Redact(text)), " ")
+	if msg == "" || in.Notice == nil || thread.Local(localLoading) != nil || offline(ctx) {
+		return starlark.None, nil
+	}
+	if r := []rune(msg); len(r) > maxNotice {
+		msg = string(r[:maxNotice]) + "…"
+	}
+	in.Notice(tools.CallerFrom(ctx).Task, msg)
+	return starlark.None, nil
 }
 
 const maxSleep = 60 * gotime.Second

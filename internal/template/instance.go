@@ -95,6 +95,7 @@ type Instance struct {
 	Print func(msg string)
 	Warn  func(msg string)
 
+	Notice     func(task, msg string)
 	Activating func()
 	Confirm    func(ctx context.Context, question string) (access.Answer, error)
 	Trusted    func() []string

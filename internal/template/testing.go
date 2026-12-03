@@ -138,6 +138,11 @@ func (h *testHarness) newInstance(thread *starlark.Thread, b *starlark.Builtin, 
 		return access.ParseAnswer(confirm), nil
 	}
 	in.Print = func(msg string) { fmt.Println("  " + msg) }
+	in.Notice = func(_, msg string) {
+		ti.mu.Lock()
+		ti.notices = append(ti.notices, msg)
+		ti.mu.Unlock()
+	}
 	envMap := dictStrings(env)
 	in.getenv = func(k string) string { return envMap[k] }
 	vaultMap := dictStrings(vaultD)
@@ -302,6 +307,7 @@ type testInstance struct {
 	mcpCalls  []map[string]any
 	commands  []map[string]any
 	questions []string
+	notices   []string
 	gitCalls  []map[string]any
 }
 
@@ -311,7 +317,7 @@ func (ti *testInstance) Freeze()               {}
 func (ti *testInstance) Truth() starlark.Bool  { return true }
 func (ti *testInstance) Hash() (uint32, error) { return 0, fmt.Errorf("unhashable") }
 func (ti *testInstance) AttrNames() []string {
-	return []string{"call", "cleanup", "commands", "diagram_reference", "diagram_render", "diagram_shapes", "discover", "environment", "error", "fn", "follow", "git_calls", "mcp_calls", "questions", "render", "requests", "secret_read", "startup", "ticket_get", "ticket_search", "tools", "tracked"}
+	return []string{"call", "cleanup", "commands", "diagram_reference", "diagram_render", "diagram_shapes", "discover", "environment", "error", "fn", "follow", "git_calls", "mcp_calls", "notices", "questions", "render", "requests", "secret_read", "startup", "ticket_get", "ticket_search", "tools", "tracked"}
 }
 
 func (ti *testInstance) Attr(name string) (starlark.Value, error) {
@@ -430,6 +436,12 @@ func (ti *testInstance) Attr(name string) (starlark.Value, error) {
 			ti.mu.Lock()
 			defer ti.mu.Unlock()
 			return toStarlark(append([]string(nil), ti.questions...))
+		}), nil
+	case "notices":
+		return starlark.NewBuiltin(name, func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+			ti.mu.Lock()
+			defer ti.mu.Unlock()
+			return toStarlark(append([]string{}, ti.notices...))
 		}), nil
 	case "tracked":
 		return starlark.NewBuiltin(name, func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {

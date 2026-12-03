@@ -143,6 +143,8 @@ func (b *board) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				line = stAdvice.Render(line)
 			}
 			return b, b.println(line)
+		case "notice":
+			return b, b.println(stTicket.Render(ansi.Wrap(noticeLine(Event(m)), max(b.width-1, 20), "")))
 		case "activation":
 			return b, b.println(stActive.Render(ansi.Wrap(m.Detail, max(b.width-1, 20), "")))
 		case "captured":
@@ -269,6 +271,13 @@ func (b *board) get(id string) *row {
 		b.rows = append(b.rows[:len(b.rows)-1], r, b.rows[len(b.rows)-1])
 	}
 	return r
+}
+
+func noticeLine(e Event) string {
+	if e.Task == "" {
+		return e.Detail
+	}
+	return e.Task + " · " + e.Detail
 }
 
 func (b *board) apply(e Event) {

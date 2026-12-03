@@ -239,6 +239,7 @@ var kinds = map[string]msg{
 	"kind.lead":         {"lead", "cause"},
 	"kind.limit":        {"limit", "limite"},
 	"kind.note":         {"note", "note"},
+	"kind.notice":       {"info", "info"},
 	"kind.plan":         {"plan", "plan"},
 	"kind.retry":        {"retry", "relance"},
 	"kind.skipped":      {"skipped", "non lancée"},

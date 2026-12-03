@@ -1127,6 +1127,7 @@ func (rt *app) setupInstances(ctx context.Context, o *options, filter toolFilter
 					return rt.cves.Commands()
 				}
 			}
+			in.Notice = rt.notice(ic.Name, o.quiet)
 			if !o.quiet {
 				name, tname := ic.Name, t.Name
 				in.Activating = func() {
@@ -1558,6 +1559,34 @@ func scopeLine(line string, aliases []string, context string, vars map[string]st
 		line += ". Références : " + strings.Join(refs, ", ")
 	}
 	return line
+}
+
+func (rt *app) notice(instance string, quiet bool) func(task, msg string) {
+	var mu sync.Mutex
+	var last *progress.Sink
+	seen := map[string]bool{}
+	return func(task, msg string) {
+		ev := rt.events.Load()
+		mu.Lock()
+		if ev != last {
+			last = ev
+			clear(seen)
+		}
+		dup := seen[msg]
+		seen[msg] = true
+		mu.Unlock()
+		if dup {
+			return
+		}
+		rt.audit.Log("notice", map[string]any{"instance": instance, "task": task, "text": msg})
+		switch {
+		case quiet:
+		case ev != nil:
+			(*ev).Emit(progress.Event{Task: task, Kind: "notice", Detail: msg})
+		default:
+			fmt.Fprintln(os.Stderr, msg)
+		}
+	}
 }
 
 func (rt *app) orchestrator(events progress.Sink, reg *tools.Registry, env string) *orchestrator.Orchestrator {

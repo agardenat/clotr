@@ -165,7 +165,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 
 - Cible décrite en YAML et Starlark, chargée depuis `templates.dir`.
 - Connecteurs `http`, `ssh`, `local`, `shell`, `mcp`.
-- Primitives `http`, `ssh`, `mcp`, `jq`, `vault`, `crypto`, `file`, `drawio`, `parallel`, `sleep`.
+- Primitives `http`, `ssh`, `mcp`, `jq`, `vault`, `crypto`, `file`, `drawio`, `parallel`, `sleep`, `notice` (ligne affichée pendant le run).
 - Outils génériques `ssh_list`, `ssh_read`, `ssh_tail`, `ssh_grep`, `ssh_disk`, `ssh_resolve`, `log_stats`, `ssh_exec`.
 - Outils `kind: mcp` publiés depuis un serveur MCP.
 - Activation d'une instance au premier appel, proposée seulement si la demande la cite.
