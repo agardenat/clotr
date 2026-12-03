@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.99.0] - 2026-12-03
+- Modification : mode incident (`--incident`, `--panic`, ou repris de la session) conservé quand le ticket est une demande de changement.
+- Modification : rapports `--incident`/`--panic` et `--change` réduits à un verdict, l'existant, les étapes et les points à valider, limités à l'objet du ticket ; sans section, en-tête de ticket, demande citée ni tableau des tickets liés ; plan limité à ce qui manque pour répondre.
+- Modification : aucune preuve dans les rapports de tous les modes (citations, colonnes, annexe), sauf avec `--with-evidence`.
+- Modification : commentaire interne (`comment.txt`) repris du rapport en texte brut, sans appel au modèle ni affichage en double.
+- Correction : commentaires du ticket vides dans la preuve archivée.
+
 ## [0.98.0] - 2026-11-30
 - Ajout : `${VAR}` dans un champ `*_vault` de la configuration remplacé par la variable d'environnement (`<id>[#<champ>]`), référence ignorée si la variable est absente ; valeur invalide signalée au démarrage ; variables manquantes indiquées par `clotr secrets check`.
 

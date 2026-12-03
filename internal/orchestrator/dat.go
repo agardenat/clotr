@@ -33,7 +33,7 @@ func (o *Orchestrator) synthesizeSections(ctx context.Context, user string, cand
 	if env := strings.TrimSpace(o.Environment); env != "" {
 		system += "\nEnvironnement et consignes:\n" + env
 	}
-	system += "\n" + o.langDirective()
+	system += o.evidenceRule() + "\n" + o.langDirective()
 	var toc strings.Builder
 	for _, s := range sections {
 		toc.WriteString("\n- " + report.Heading(s))

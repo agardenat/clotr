@@ -1,9 +1,6 @@
 package orchestrator
 
 import (
-	"regexp"
-	"strings"
-
 	"github.com/agardenat/clotr/internal/ticket"
 )
 
@@ -37,7 +34,16 @@ func (o *Orchestrator) citesEvidence() bool {
 	if o.DAT != nil && !o.DAT.CitesEvidence() {
 		return false
 	}
-	return !o.Minutes || o.CiteEvidence
+	return o.CiteEvidence
+}
+
+const noEvidenceRule = "\nCe rapport ne cite aucune preuve : n'écris ni identifiant [Exxx], ni note (#N), ni identifiant de tâche, ni colonne, puce ou annexe « Preuves » ; les consignes ci-dessus qui demandent de citer les preuves ne s'appliquent pas à ce rapport. Les faits restent ceux que les preuves établissent."
+
+func (o *Orchestrator) evidenceRule() string {
+	if o.citesEvidence() {
+		return ""
+	}
+	return noEvidenceRule
 }
 
 func (o *Orchestrator) minutesSynthRule() string {
@@ -45,22 +51,4 @@ func (o *Orchestrator) minutesSynthRule() string {
 		return "\nCite les preuves [Exxx] avec l'horodatage de chaque passage."
 	}
 	return minutesClientRule
-}
-
-var (
-	citationRe = regexp.MustCompile(`\s*\[E(?:\d+\.)?\d{3,}(?:\s*[,;/]\s*E(?:\d+\.)?\d{3,})*\]`)
-	emptyRe    = regexp.MustCompile(`\s*\(\s*\)|\s*\[\s*\]`)
-)
-
-func stripCitations(md string) string {
-	lines := strings.Split(md, "\n")
-	for i, l := range lines {
-		if !citationRe.MatchString(l) {
-			continue
-		}
-		l = citationRe.ReplaceAllString(l, "")
-		l = emptyRe.ReplaceAllString(l, "")
-		lines[i] = strings.TrimRight(l, " ")
-	}
-	return strings.Join(lines, "\n")
 }

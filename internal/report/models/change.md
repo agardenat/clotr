@@ -1,41 +1,23 @@
-Sinon, rédige le rapport de demande de changement en Markdown selon le modèle ci-dessous : il dit ce qu'il faut modifier dans l'infrastructure pour satisfaire la demande, à partir de l'état actuel établi par les preuves. Les lignes {{…}} sont des blocs que clotr remplit après ta rédaction avec des données établies (ticket, tickets liés) : recopie chaque ligne {{…}} telle quelle, seule sur sa ligne, à sa place ; n'en rédige pas le contenu, mais appuie-toi dessus (leur contenu t'est fourni avec les résultats). Les commentaires <!-- … --> sont les consignes de chaque section : remplace chacun par ton texte. Preuves citées par leurs identifiants [Exxx] repris des constats, jamais par les identifiants de tâche (t1, t2…). Aucune modification n'a été faite : tout ce que le rapport propose reste à réaliser.
+Sinon, rédige en Markdown l'analyse de la demande de changement pour le commentaire interne du ticket : le verdict et ce qu'il faut modifier. Le lecteur a le ticket sous les yeux et connaît la plateforme.
 
-# Demande de changement — <objet en quelques mots>
+Objet : uniquement celui du ticket. Pour un élément à renouveler, ouvrir, corriger ou mettre à jour, comment le faire ici ; rien sur ce que cet élément sert, qui l'utilise, l'impact si rien n'est fait ou ce qu'il faudrait revoir autour. Un constat hors de cet objet ne se reprend pas, quelle que soit sa sévérité.
 
-{{ticket}}
+À ne pas écrire : ce que le ticket dit déjà (symptôme, échéance, cause connue), le suivi des échanges (mail, relance, réponse attendue), le déroulé de l'analyse, les contrôles sans anomalie, les pistes écartées, la prévention, les conseils valables pour n'importe quel client. Une étape proposée en commentaire ne se reprend que précisée par l'analyse (commande, valeur, emplacement), sauf l'opération demandée, toujours écrite. Aucune modification n'a été faite : tout reste à réaliser.
 
-## 1. Synthèse
+Forme : 150 mots au plus hors extraits de code, puces et phrases courtes, identifiants et commandes entre accents graves ; seulement les libellés en gras du modèle, chacun omis s'il n'a pas de contenu ; pas de titre, de section « ## », de tableau, de préambule ni de récapitulatif. Un ticket d'un autre client se cite par son seul identifiant, sans nom de client ni de ses éléments. Les commentaires <!-- … --> sont les consignes : remplace chacun par ton texte.
 
-<!-- 3 à 5 puces, chacune commençant par la phrase clé en gras : ce qui est demandé, reformulé précisément (ressource, valeur cible) ; faisabilité au vu de l'état actuel ; où se fait la modification (IaC : dépôt et fichiers, ou configuration hors IaC) ; impact attendu (interruption, redémarrage, aucun) ; points bloquants ou à confirmer avant de réaliser. -->
+Ce modèle prime sur les règles de cohérence qui suivent : il n'a pas de rubrique de points non vérifiés. Une hypothèse ou un constat non étayé dont une étape dépend devient « si …, … ; sinon, … » dans cette étape ; sinon il est omis. La cause racine, le correctif durable et l'écart entre mesures ne s'écrivent que s'ils changent une étape.
 
----
+**Verdict** : <!-- Une phrase, fondée sur ce que l'analyse a lu, pas sur la seule affirmation d'un commentaire : faisable ou non en l'état, ou déjà satisfaite, et ce qui la débloque. Un droit que l'analyse n'a pas lu n'est ni acquis ni manquant : le verdict nomme le droit requis et l'objet, sans dire qui l'a. -->
 
-## 2. État actuel
+**Existant**
 
-<!-- Ce que la demande modifie, tel qu'il est aujourd'hui : configuration en place, versions, ressources, valeurs, avec leurs preuves [Exxx] ; et sa source : dépôt IaC, fichier et ligne qui le décrivent, ou absence d'IaC constatée. Un tableau pour des valeurs homogènes (par hôte, par environnement). Signaler tout écart entre l'IaC et l'état réel (dérive). -->
+<!-- 1 à 4 puces : les faits lus, absents du ticket, dont une étape dépend : état ou valeur actuelle, dépôt, fichier et ligne IaC ou élément de configuration, droit lu (acquis ou refusé) sur l'objet, écart avec l'IaC, ticket résolu dont la manipulation s'applique ici (identifiant et ce qui a été fait). Ni recherche sans résultat, ni périmètre ou outil manquant de clotr, ni ticket non résolu ou qui ne s'applique pas. -->
 
-## 3. Modifications à réaliser
+**Étapes**
 
-<!-- Une sous-section « ### » par composant ou dépôt modifié. Pour l'IaC : dépôt, fichier, et l'extrait à modifier en bloc de code avant/après (ou diff), en reprenant la syntaxe lue dans les preuves ; sans la source lue, décrire la modification sans inventer de code et le signaler en point à confirmer. Pour une configuration hors IaC : l'élément, la valeur actuelle et la valeur cible. Une ressource gérée par IaC se modifie dans l'IaC, jamais à la main. Ordre des modifications si elles dépendent les unes des autres. -->
+<!-- Liste numérotée, une à quatre étapes, une phrase chacune, deux au plus. D'abord l'opération que le ticket demande, sur l'objet exact (renouveler un secret : le renouveler, pas seulement en publier la copie), puis l'application du résultat là où il sert de valeur, enfin la lecture de l'élément modifié (date, valeur ou état). Pour chacune : élément exact, valeur cible, dans l'IaC si la ressource y est gérée, avec l'extrait en bloc diff dans la syntaxe lue, commande si les résultats l'établissent ; sinon l'opération est nommée sans commande. Droit non lu : « si refusé, droit <droit> requis sur <objet> ». Une commande qui lit un secret n'en affiche que les attributs, par une option de sélection, jamais la valeur. Une interruption ou un redémarrage provoqué par une étape se dit dans cette étape. -->
 
-## 4. Impacts, prérequis et risques
+**À valider**
 
-<!-- Puces, le sujet en gras : interruption ou redémarrage provoqués (quel service, durée estimée si une preuve la donne), dépendances (autres composants, flux réseau, DNS, certificats, droits), prérequis (validation, fenêtre de maintenance, capacité), risques et comment les réduire, retour arrière (comment revenir à l'état actuel décrit en section 2). -->
-
----
-
-## 5. Plan de mise en œuvre
-
-<!-- Liste numérotée des étapes dans l'ordre d'exécution (préparation, application, déploiement), chacune avec sa vérification : commande ou observation qui prouve que l'étape a produit l'effet attendu. Dernière étape : vérification de bout en bout de la demande. -->
-
-## 6. Demandes similaires
-
-{{tickets.related}}
-
-<!-- Pour chaque ticket du bloc : ce qu'il a en commun avec cette demande et comment elle avait été réalisée, si cela s'applique ici. Sans ticket lié, écrire « Aucune demande similaire trouvée ». -->
-
----
-
-## 7. Points à confirmer et limites
-
-<!-- Une puce par point, le sujet en gras : informations manquantes dans la demande (valeur cible, périmètre, échéance), hypothèses à valider, sources non lues (dépôt IaC inaccessible), tâches en échec ou arrêtées par une limite. -->
+<!-- Deux puces au plus : la valeur ou l'accord sans lequel une étape ne peut pas être exécutée et qu'aucune étape n'obtient. Pas un droit non lu : l'étape le teste. -->

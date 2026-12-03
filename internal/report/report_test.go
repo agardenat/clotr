@@ -24,8 +24,11 @@ func TestModel(t *testing.T) {
 	}
 	for _, mode := range []string{ModeIncident, ModeChange} {
 		m, err := Model(mode, nil)
-		if err != nil || !strings.Contains(m, "{{ticket}}") || !strings.Contains(m, "{{tickets.related}}") {
+		if err != nil || strings.Contains(m, "{{") || strings.Contains(m, "Exxx") {
 			t.Fatalf("modèle %s: %v", mode, err)
+		}
+		if strings.Contains(m, "\n#") {
+			t.Fatalf("modèle %s: titre présent", mode)
 		}
 	}
 	up, err := Model(ModeUpgrade, nil)

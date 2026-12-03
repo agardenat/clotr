@@ -3,6 +3,8 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -490,6 +492,11 @@ func TestDirect(t *testing.T) {
 	}}
 	var live []string
 	o.OnAnswer = func(s string) { live = append(live, s) }
+	if rep, err := o.Direct(context.Background(), "combien de nœuds ?", ""); err != nil || strings.TrimSpace(rep.Markdown) != "3 nœuds Ready." || !strings.Contains(systems[0], "Ce rapport ne cite aucune preuve") {
+		t.Fatalf("réponse sans preuve demandée: %v %+v", err, rep)
+	}
+	systems, live, o.CiteEvidence = nil, nil, true
+	o.Runner.Evidence = evidence.Open(t.TempDir(), 1)
 	rep, err := o.Direct(context.Background(), "combien de nœuds ?", "")
 	if err != nil {
 		t.Fatal(err)
@@ -891,11 +898,11 @@ func TestTicketsStepBeforeTriage(t *testing.T) {
 	if in := tl.input["planner"]; !strings.Contains(in, "Ticket de la demande [E001]") || !strings.Contains(in, "le pool GPU ne démarre pas") {
 		t.Fatalf("entrée du planner: %q", in)
 	}
-	if sys := tl.system["synthesizer"]; !strings.Contains(sys, "# Incident — ") || !strings.Contains(sys, "{{tickets.related}}") {
+	if sys := tl.system["synthesizer"]; !strings.Contains(sys, "l'analyse de l'incident") || strings.Contains(sys, "{{") || !strings.Contains(sys, "Ce rapport ne cite aucune preuve") {
 		t.Fatalf("modèle de rapport: %q", sys)
 	}
-	if in := tl.input["synthesizer"]; !strings.Contains(in, "### {{ticket}}") || !strings.Contains(in, "**Ticket TCK-1**") {
-		t.Fatalf("blocs transmis au synthétiseur: %q", in)
+	if in := tl.input["synthesizer"]; strings.Contains(in, "{{ticket}}") || !strings.Contains(in, "Ticket de la demande [E001]") || strings.Contains(in, "Aucun ticket") {
+		t.Fatalf("ticket transmis au synthétiseur: %q", in)
 	}
 	if !strings.Contains(o.modeRule(), "Ticket de la demande") {
 		t.Fatal("ticket absent de la consigne des tâches")
@@ -930,10 +937,10 @@ func TestChangeModeSkipsTriage(t *testing.T) {
 	if rep.Results[0].TaskID != ticket.TaskID || !strings.Contains(tl.input[ticket.TaskID], "demandes de changement passés") {
 		t.Fatalf("recherche des tickets: %+v", rep.Results[0])
 	}
-	if in := tl.input["planner"]; !strings.Contains(in, "rien n'est modifié par ce run") {
+	if in := tl.input["planner"]; !strings.Contains(in, "rien n'est modifié par ce run") || !strings.Contains(in, "La réponse attendue est courte") {
 		t.Fatalf("entrée du planner: %q", in)
 	}
-	if sys := tl.system["synthesizer"]; !strings.Contains(sys, "# Demande de changement — ") {
+	if sys := tl.system["synthesizer"]; !strings.Contains(sys, "l'analyse de la demande de changement") {
 		t.Fatalf("modèle de rapport: %q", sys)
 	}
 	if rule := o.modeRule(); !strings.Contains(rule, "Mode demande de changement") || strings.Contains(rule, "Mode incident") {
@@ -941,5 +948,56 @@ func TestChangeModeSkipsTriage(t *testing.T) {
 	}
 	if o.reportMode() != report.ModeChange {
 		t.Fatal(o.reportMode())
+	}
+}
+
+func TestReportLeavesRelatedTicketsOut(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		change  bool
+		model   string
+		related bool
+	}{
+		{"change", true, "", false},
+		{"change, modèle avec le bloc", true, "# D\n\n{{ticket}}\n\n{{tickets.related}}\n", true},
+		{"incident", false, "", false},
+		{"incident, modèle avec le bloc", false, "# I\n\n{{ticket}}\n\n{{tickets.related}}\n", true},
+	} {
+		o, _ := newOrch(t, nil, nil)
+		o.Change, o.Incident = tc.change, !tc.change
+		withTickets(t, o, &template.Ticket{ID: "TCK-2", Kind: template.TicketChange, Title: "ouvrir le port 443"})
+		if tc.model != "" {
+			path := filepath.Join(t.TempDir(), "m.md")
+			if err := os.WriteFile(path, []byte(tc.model), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			o.Cfg.ReportModels = map[string]string{o.reportMode(): path}
+		}
+		id := o.Runner.Evidence.Add(ticket.TaskID, ticket.GetTool, "{}", "TCK-9", nil)
+		for _, call := range [][2]string{
+			{ticket.GetTool, `{"id":"TCK-9"}`},
+			{ticket.RelatedTool, `{"id":"TCK-9","relation":"similar","summary":"même port","evidence":["` + id + `"]}`},
+		} {
+			ts := o.Tickets.Tools()
+			i := slices.IndexFunc(ts, func(tl tools.Tool) bool { return tl.Name() == call[0] })
+			if _, err := ts[i].Call(context.Background(), json.RawMessage(call[1])); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, order, _ := o.reportBlocks()
+		if slices.Contains(order, ticket.BlockRelated) != tc.related {
+			t.Fatalf("%s : blocs %v", tc.name, order)
+		}
+		md := "# T\n\n{{ticket}}\n"
+		if strings.Contains(o.reportModel(), "{{tickets.related}}") {
+			md += "\n{{tickets.related}}\n"
+		}
+		got := o.fillReport(md)
+		if strings.Contains(got, "TCK-9") != tc.related || strings.Contains(got, "\n---\n") {
+			t.Fatalf("%s :\n%s", tc.name, got)
+		}
+		if !strings.Contains(o.Tickets.Brief(), "TCK-9") {
+			t.Fatalf("%s : ticket lié absent du contexte", tc.name)
+		}
 	}
 }

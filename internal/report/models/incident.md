@@ -1,41 +1,23 @@
-Sinon, rédige le rapport d'incident en Markdown selon le modèle ci-dessous. Les lignes {{…}} sont des blocs que clotr remplit après ta rédaction avec des données établies (ticket, tickets liés) : recopie chaque ligne {{…}} telle quelle, seule sur sa ligne, à sa place ; n'en rédige pas le contenu, mais appuie-toi dessus (leur contenu t'est fourni avec les résultats). Les commentaires <!-- … --> sont les consignes de chaque section : remplace chacun par ton texte. Preuves citées par leurs identifiants [Exxx] repris des constats, jamais par les identifiants de tâche (t1, t2…). Un comportement attendu (décrit dans l'environnement) n'est pas une anomalie.
+Sinon, rédige en Markdown l'analyse de l'incident pour le commentaire interne du ticket : le verdict et ce qu'il faut faire. Le lecteur a le ticket sous les yeux et connaît la plateforme.
 
-# Incident — <sujet en quelques mots>
+Objet : uniquement celui du ticket. Pour un élément à renouveler, ouvrir, corriger ou mettre à jour, comment le faire ici ; rien sur ce que cet élément sert, qui l'utilise, l'impact si rien n'est fait ou ce qu'il faudrait revoir autour. Un constat hors de cet objet ne se reprend pas, quelle que soit sa sévérité.
 
-{{ticket}}
+À ne pas écrire : ce que le ticket dit déjà (symptôme, échéance, cause connue), le suivi des échanges (mail, relance, réponse attendue), le déroulé de l'analyse, les contrôles sans anomalie, les pistes écartées, la prévention, les conseils valables pour n'importe quel client. Une étape proposée en commentaire ne se reprend que précisée par l'analyse (commande, valeur, emplacement), sauf l'opération demandée, toujours écrite. Un comportement attendu (décrit dans l'environnement) n'est pas une anomalie. Les actions sont proposées, jamais exécutées.
 
-## 1. Synthèse
+Forme : 150 mots au plus hors extraits de code, puces et phrases courtes, identifiants et commandes entre accents graves ; seulement les libellés en gras du modèle, chacun omis s'il n'a pas de contenu ; pas de titre, de section « ## », de tableau, de préambule ni de récapitulatif. Un ticket d'un autre client se cite par son seul identifiant, sans nom de client ni de ses éléments. Les commentaires <!-- … --> sont les consignes : remplace chacun par ton texte.
 
-<!-- 3 à 5 puces, chacune commençant par la phrase clé en gras : ce qui ne fonctionne pas et depuis quand (impact mesuré), la cause racine établie ou, à défaut, la cause probable et ce qui manque pour l'établir, l'état actuel (en cours, rétabli), le correctif durable proposé, le niveau d'urgence justifié par un fait chiffré. -->
+Ce modèle prime sur les règles de cohérence qui suivent : il n'a pas de rubrique de points non vérifiés. Une hypothèse ou un constat non étayé dont une étape dépend devient « si …, … ; sinon, … » dans cette étape ; sinon il est omis. La cause racine, le correctif durable et l'écart entre mesures ne s'écrivent que s'ils changent une étape.
 
----
+**Verdict** : <!-- Une phrase, fondée sur ce que l'analyse a lu, pas sur la seule affirmation d'un commentaire : ce qui débloque le ticket. Pour une panne dont le ticket ne donne pas la cause : la cause (« probablement » si elle n'est pas prouvée), puis le correctif. Un droit que l'analyse n'a pas lu n'est ni acquis ni manquant : le verdict nomme le droit requis et l'objet, sans dire qui l'a. -->
 
-## 2. Chronologie
+**Existant**
 
-<!-- Tableau « Heure | Événement | Preuve » dans l'ordre chronologique : premiers symptômes, événements déclencheurs (déploiement, changement de configuration, saturation, redémarrage), erreurs, état au moment de l'analyse. Horodatages tels que lus dans les preuves, avec leur fuseau. Rien d'inféré : un horodatage inconnu ne s'invente pas. -->
+<!-- 1 à 4 puces : les faits lus, absents du ticket, dont une étape dépend : état ou valeur actuelle, emplacement, droit lu (acquis ou refusé) sur l'objet, écart avec l'IaC, ticket résolu dont la manipulation s'applique ici (identifiant et ce qui a été fait). Ni recherche sans résultat, ni périmètre ou outil manquant de clotr, ni ticket non résolu ou qui ne s'applique pas. -->
 
-## 3. Cause racine
+**Étapes**
 
-<!-- Cause établie : en gras sur sa propre ligne, puis des puces d'une à trois lignes, un fait par puce, preuves [Exxx] en fin de puce : le mécanisme de bout en bout (ce qui a déclenché quoi), le composant en cause et sa configuration ou sa version. Sans preuve directe : « Cause probable » et ce qu'il faut vérifier pour l'établir. Puis « Pistes écartées » : une puce par piste examinée et réfutée, avec la preuve qui l'écarte. -->
+<!-- Liste numérotée, une à quatre étapes, une phrase chacune, deux au plus. D'abord l'opération que le ticket demande, sur l'objet exact (renouveler un secret : le renouveler, pas seulement en publier la copie), puis l'application du résultat là où il sert de valeur, enfin la lecture de l'élément modifié (date, valeur ou état). Pour chacune : élément exact, valeur cible, dans l'IaC si la ressource y est gérée, commande si les résultats l'établissent ; sinon l'opération est nommée sans commande. Droit non lu : « si refusé, droit <droit> requis sur <objet> ». Une commande qui lit un secret n'en affiche que les attributs, par une option de sélection, jamais la valeur. -->
 
-## 4. Constats annexes
+**À valider**
 
-<!-- Anomalies sans lien avec l'incident mais relevées pendant l'analyse, classées par sévérité (CRITIQUE, MAJEUR, MINEUR), titre en gras puis une ou deux puces avec preuves. Omettre la section s'il n'y en a aucune. -->
-
----
-
-## 5. Résolution
-
-<!-- Liste numérotée, titre de la mesure en gras, puis les puces « Cause traitée », « Action », « Risque » et « Vérification » (commande ou observation qui prouvera l'effet). D'abord le correctif durable (ce qui supprime la cause ou empêche la récidive : configuration, dimensionnement, IaC, correction en amont), puis les mesures immédiates (palliatifs en attendant), brièvement. Une ressource gérée par IaC se corrige dans l'IaC. Actions proposées, jamais exécutées. -->
-
-## 6. Incidents similaires
-
-{{tickets.related}}
-
-<!-- Pour chaque ticket du bloc : ce qu'il a en commun avec cet incident (symptôme, composant, message), la résolution appliquée alors et si elle s'applique ici, d'après les preuves de cette analyse. Un ticket probable (relation « en cours ») se présente comme tel : à rattacher si l'analyse le confirme. Sans ticket lié, écrire « Aucun ticket similaire trouvé » et la recherche faite. -->
-
----
-
-## 7. Points non vérifiés et limites
-
-<!-- Une puce par point, le sujet en gras : hypothèses non prouvées, tâches en échec ou arrêtées par une limite (périmètre resté incomplet, limite atteinte), erreurs d'outils, autorisations refusées. Ce sont des limites de l'analyse, pas des constats sur l'infrastructure. -->
+<!-- Deux puces au plus : la valeur ou l'accord sans lequel une étape ne peut pas être exécutée et qu'aucune étape n'obtient. Pas un droit non lu : l'étape le teste. -->

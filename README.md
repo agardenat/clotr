@@ -104,7 +104,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 | `--web yes\|no` | recherche web |
 | `-o`, `--json`, `--raw`, `-q`, `--plain` | sortie et progression |
 | `--progress-json` | progression en JSON Lines sur stderr, un objet par événement |
-| `--with-evidence` | annexe complète des preuves citées |
+| `--with-evidence` | preuves citées dans le rapport et annexées en entier (aucune preuve par défaut) |
 | `--export docx\|pdf`, `--export-template` | export du rapport |
 | `--direct[=<rôle>]` | réponse par un seul agent |
 | `--chat` | conversation plein écran |

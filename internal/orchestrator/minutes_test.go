@@ -77,7 +77,24 @@ func TestMinutesReportWithoutEvidenceByDefault(t *testing.T) {
 		t.Fatalf("consigne avec preuves : %q", sys)
 	}
 	o.Minutes, o.CiteEvidence = false, false
+	if got := o.finalize(md); got != want {
+		t.Fatalf("preuves présentes sans demande : %q", got)
+	}
+	if sys := o.synthesizerSystem(); !strings.Contains(sys, "Ce rapport ne cite aucune preuve") {
+		t.Fatalf("consigne sans preuve absente : %q", sys)
+	}
+	o.CiteEvidence = true
 	if got := o.finalize(md); !strings.Contains(got, "["+id+"]") {
-		t.Fatalf("preuves retirées hors compte rendu : %q", got)
+		t.Fatalf("preuves demandées absentes : %q", got)
+	}
+	if sys := o.synthesizerSystem(); strings.Contains(sys, "Ce rapport ne cite aucune preuve") {
+		t.Fatalf("consigne sans preuve malgré la demande : %q", sys)
+	}
+	if o.Comment(md) != "" {
+		t.Fatal("commentaire hors incident et changement")
+	}
+	o.Incident = true
+	if c := o.Comment("# Titre\n\n" + o.finalize("Relancer **web1** ["+id+"].")); c != "Relancer web1." {
+		t.Fatalf("commentaire : %q", c)
 	}
 }

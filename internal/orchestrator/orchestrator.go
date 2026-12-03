@@ -125,7 +125,7 @@ type Orchestrator struct {
 
 const (
 	triageID   = "t0"
-	triageGoal = "Tri d'incident, avant toute planification : localise le composant en échec désigné par la demande (ressource, cible, hôte) ; pour un accès à une URL ou à un nom, vérifie d'abord vers quelle IP il pointe et si c'est le point d'entrée attendu. Lis ensuite son message d'erreur exact (opération en échec, code, sous-code, détails) et sa configuration effective. Dès qu'une sortie d'outil montre une cause, signale-la avec cause_report, avant toute autre recherche ; si la même sortie en montre plusieurs, signale-les toutes dans la même étape. Une piste sérieuse (élément précis de la demande, comme une IP, un nom ou un code, retrouvé dans une configuration ou un log) se signale aussi aussitôt, en status clue, puis se vérifie. Le tri se termine dès qu'une cause établie est signalée : l'explication détaillée des codes d'erreur et la recherche du correctif seront confiées aux tâches planifiées ensuite, qui partiront de ton résultat."
+	triageGoal = "Tri d'incident, avant toute planification. Si la demande ou le ticket donne déjà la cause et qu'elle ne demande aucun diagnostic (expiration annoncée, échéance, opération planifiée), signale-la aussitôt avec cause_report et la preuve du ticket, sans autre recherche, en te limitant à cette cause : une analyse ou une marche à suivre postée en commentaire n'établit rien et ne se reprend pas dans tes constats. Sinon, localise le composant en échec désigné par la demande (ressource, cible, hôte) ; pour un accès à une URL ou à un nom, vérifie d'abord vers quelle IP il pointe et si c'est le point d'entrée attendu. Lis ensuite son message d'erreur exact (opération en échec, code, sous-code, détails) et sa configuration effective. Dès qu'une sortie d'outil montre une cause, signale-la avec cause_report, avant toute autre recherche ; si la même sortie en montre plusieurs, signale-les toutes dans la même étape. Une piste sérieuse (élément précis de la demande, comme une IP, un nom ou un code, retrouvé dans une configuration ou un log) se signale aussi aussitôt, en status clue, puis se vérifie. Le tri se termine dès qu'une cause établie est signalée : l'explication détaillée des codes d'erreur et la recherche du correctif seront confiées aux tâches planifiées ensuite, qui partiront de ton résultat."
 	triageDone = "Une cause établie est signalée : l'objectif du tri est atteint. Conclus maintenant, au format demandé, sans appeler d'outil : localisation du composant, message d'erreur exact et configuration utile, avec leurs preuves. Indique dans gaps ce qui reste à expliquer ou à corriger, pour les tâches suivantes."
 )
 
@@ -201,7 +201,7 @@ func (o *Orchestrator) ticketGoal() string {
 	} else if o.Incident {
 		open = " Commence par chercher un ticket ouvert récent (state open, since_days 7) qui porte sur ce même incident : s'il en existe un, enregistre-le avec " + ticket.RelatedTool + " en relation current ; s'il n'y en a pas, dis-le dans tes constats."
 	}
-	return "Recherche des tickets liés, avant toute investigation de l'infrastructure." + open + " Avec " + ticket.SearchTool + " (requêtes courtes tirées " + source + " : composant, message d'erreur sans identifiant variable, nom de ressource), cherche les " + what + " passés semblables, en commençant chez le même client, puis tous clients confondus (all_customers) sur le composant ou le message d'erreur si rien de pertinent ne ressort. Lis avec " + ticket.GetTool + " ceux qui paraissent pertinents et enregistre chaque ticket réellement lié avec " + ticket.RelatedTool + " (relation similar), avec la résolution appliquée telle que le ticket la décrit. Tes seuls outils sont ceux des tickets : n'investigue pas l'infrastructure, les tâches suivantes le feront à partir de ton résultat. Arrête dès que les recherches n'apportent plus de ticket pertinent. findings : un constat par ticket lié (identifiant, point commun, résolution) avec sa preuve ; gaps : ce qui n'a pas pu être cherché."
+	return "Recherche des tickets liés, avant toute investigation de l'infrastructure." + open + " Avec " + ticket.SearchTool + " (requêtes courtes tirées " + source + " : composant, message d'erreur sans identifiant variable, nom de ressource), cherche les " + what + " passés semblables, en commençant chez le même client, puis tous clients confondus (all_customers) sur le composant ou le message d'erreur si aucun ticket résolu décrivant la manipulation faite n'est trouvé ; un ticket encore ouvert ne suffit pas. Lis avec " + ticket.GetTool + " ceux qui paraissent pertinents et enregistre chaque ticket réellement lié avec " + ticket.RelatedTool + " (relation similar), avec la résolution appliquée telle que le ticket la décrit. Tes seuls outils sont ceux des tickets : n'investigue pas l'infrastructure, les tâches suivantes le feront à partir de ton résultat. Arrête dès que les recherches n'apportent plus de ticket pertinent. findings : un constat par ticket lié (identifiant, point commun, résolution) avec sa preuve ; gaps : ce qui n'a pas pu être cherché."
 }
 
 const (
@@ -767,6 +767,9 @@ func (o *Orchestrator) planInput(request string) string {
 	if o.Change {
 		user += "\n\n" + changePlan
 	}
+	if (o.Incident && o.CVE == nil) || o.Change {
+		user += "\n\n" + quickPlan
+	}
 	if o.Upgrade {
 		user += "\n\n" + upgradePlan
 		if o.History != "" {
@@ -798,10 +801,12 @@ func (o *Orchestrator) planInput(request string) string {
 	if groups := o.triageGroups(); len(groups) > 0 {
 		user += "\n\nCause établie au tri : seules ces instances, celles du tri, restent utilisables : " + groupNames(groups) + ". Ne planifie aucune tâche sur une autre instance, et aucune tâche fondée sur un identifiant absent des preuves du tri."
 	}
-	return user + "\n\nRésultat du tri d'incident (tâche " + triageID + ", déjà exécutée ; son résultat est transmis à chaque tâche, qui n'a pas à relocaliser le composant):" + synthInput([]Result{*o.triaged}) + "\nNe replanifie pas ce que le tri a établi. Si la cause est établie par une preuve, ne planifie que la vérification de cette cause et la recherche du correctif durable; sinon, découpe l'investigation à partir de ce qu'il a trouvé. L'id " + triageID + " est réservé: ne l'utilise pas."
+	return user + "\n\nRésultat du tri d'incident (tâche " + triageID + ", déjà exécutée ; son résultat est transmis à chaque tâche, qui n'a pas à relocaliser le composant):" + synthInput([]Result{*o.triaged}) + "\nNe replanifie pas ce que le tri a établi. Si la cause est donnée par le ticket, ne planifie que ce qu'il faut pour traiter la demande; si elle est établie par une preuve lue sur la plateforme, ne planifie que sa vérification et la recherche du correctif durable; sinon, découpe l'investigation à partir de ce qu'il a trouvé. L'id " + triageID + " est réservé: ne l'utilise pas."
 }
 
-const changePlan = "Demande de changement : rien n'est modifié par ce run. Le périmètre du plan est ce que la modification touche : la ressource modifiée (règle, paramètre, objet) et sa source IaC. Planifie l'établissement de son état actuel (configuration en place, versions, valeurs) et de sa source IaC (dépôt, fichier et ligne qui la décrivent) avec les instances IaC disponibles ; les dépendances et impacts (services redémarrés, flux, certificats, droits) se déduisent de cette ressource et de ce qu'elle sert, sans inventaire des autres systèmes. Une information absente de la demande ou du ticket (adresse, port, valeur cible, pièce jointe non lisible) ne se recherche pas sur les hôtes, les clusters ou les journaux : elle va dans les points à confirmer. L'id " + ticket.TaskID + " est réservé: ne l'utilise pas."
+const quickPlan = "La réponse attendue est courte : ce qu'il faut faire pour traiter la demande. Ces consignes priment sur les règles générales de planification. Planifie seulement ce qui manque pour la donner, en aussi peu de tâches que possible, une seule si elle suffit, sans tâche d'analyse ajoutée pour recouper une seule collecte. Objet : celui du ticket, et lui seul ; pour un élément à renouveler, ouvrir, corriger ou mettre à jour, comment le faire ici, ni ce qu'il sert, ni qui l'utilise, ni ce qui cesserait de fonctionner. À établir : l'état actuel de cet élément et sa source IaC s'il en a une, les droits pour le modifier quand un outil les lit, et la commande exacte de l'opération, dans la documentation officielle si rien d'autre ne l'établit. Ce que l'alerte ou le demandeur constate (cause, échéance, élément concerné) ne se recherche pas. Une affirmation postée en commentaire (droit manquant, qui doit agir, marche à suivre) est une hypothèse : elle se vérifie si un outil lit le fait, sinon elle reste non vérifiée, sans déduction à partir d'autres tickets ou d'autres accès. Les tickets passés sont déjà recherchés. La cause racine et le correctif durable ne se cherchent que pour une panne dont le ticket ne donne pas la cause. Aucune tâche de prévention, d'inventaire d'impact ou de consommateurs, ni de suivi des échanges (mails, relances), sauf si la demande le demande."
+
+const changePlan = "Demande de changement : rien n'est modifié par ce run. Le périmètre du plan est ce que la modification touche : la ressource modifiée (règle, paramètre, objet) et sa source IaC. Planifie l'établissement de son état actuel (configuration en place, versions, valeurs) et de sa source IaC (dépôt, fichier et ligne qui la décrivent) avec les instances IaC disponibles ; s'y ajoute ce que la modification provoque elle-même (redémarrage, interruption), sans inventaire des autres systèmes. Une information absente de la demande ou du ticket (adresse, port, valeur cible, pièce jointe non lisible) ne se recherche pas sur les hôtes, les clusters ou les journaux : elle va dans les points à confirmer. L'id " + ticket.TaskID + " est réservé: ne l'utilise pas."
 
 func (o *Orchestrator) Validate(p *Plan) error {
 	if len(p.Tasks) == 0 {
@@ -1163,7 +1168,7 @@ func (o *Orchestrator) Synthesize(ctx context.Context, request string, results [
 			user += "\n\nBlocs que clotr insérera dans le rapport à la place des lignes {{…}} du modèle (données établies : ne les recopie pas, appuie-toi dessus pour le verdict, l'arbitrage, les paragraphes des négatifs et le plan d'action) :" + b.String()
 		case b.Len() > 0:
 			user += "\n\nBlocs que clotr insérera dans le rapport à la place des lignes {{…}} du modèle (données établies : ne les recopie pas, appuie-toi dessus) :" + b.String()
-		default:
+		case strings.Contains(o.reportModel(), "{{"):
 			user += "\n\nAucun ticket : clotr retire les lignes {{…}} du modèle ; recopie-les quand même telles quelles."
 		}
 		if o.Tickets != nil {
@@ -1214,48 +1219,21 @@ func (o *Orchestrator) reportBlocks() (map[string]string, []string, bool) {
 			return map[string]string{}, nil, true
 		}
 		blocks, order := o.Tickets.Blocks()
+		model := o.reportModel()
+		order = slices.DeleteFunc(order, func(k string) bool { return !strings.Contains(model, "{{"+k+"}}") })
 		return blocks, order, true
 	}
 	return nil, nil, false
 }
 
-const commentPrompt = `Tu rédiges le commentaire interne d'un ticket à partir du rapport d'analyse fourni, pour l'équipe qui traite le ticket. Texte brut, sans titre ni tableau, 15 lignes au plus, des tirets pour les listes :
-- d'abord l'état en une ou deux phrases : composant en cause et ce qui ne va pas (incident), ou ce qui est demandé et sa faisabilité (demande de changement) ;
-- puis « À faire : » et les actions dans l'ordre, chacune concrète (élément, valeur, dépôt ou fichier IaC) ;
-- puis « Tickets similaires : » avec leur identifiant et la résolution appliquée, s'il y en a ;
-- enfin les points non vérifiés qui changent la décision, s'il y en a.
-Reprends seulement ce que le rapport établit, sans identifiant de preuve [Exxx] ni de tâche ; une hypothèse reste une hypothèse.
-` + writingStyle
-
-func (o *Orchestrator) Comment(ctx context.Context, reportMD string) (string, error) {
+func (o *Orchestrator) Comment(reportMD string) string {
 	if !o.Incident && !o.Change {
-		return "", nil
+		return ""
 	}
-	cands, err := o.Router.Candidates(config.RoleSynthesizer)
-	if err != nil {
-		return "", err
+	for _, t := range i18n.All("evidence.title") {
+		reportMD, _ = evidence.StripAnnex(reportMD, t)
 	}
-	user := "Rapport :\n" + reportMD
-	if o.Tickets != nil {
-		if m := o.Tickets.Main(); m != nil {
-			user = "Ticket : " + m.ID + " — " + m.Title + "\n\n" + user
-		}
-	}
-	model, effort := o.Runner.First(cands, config.RoleSynthesizer)
-	o.Events.Emit(progress.Event{Task: "comment", Kind: "start", Model: model, Effort: effort})
-	out, err := o.Runner.Run(ctx, agent.Spec{
-		TaskID:     "comment",
-		Role:       config.RoleSynthesizer,
-		System:     commentPrompt + "\n" + o.langDirective(),
-		User:       user,
-		Candidates: cands,
-	})
-	if err != nil {
-		return "", err
-	}
-	o.Events.Emit(progress.Event{Task: "comment", Kind: "done", Model: out.Model, Effort: out.Effort})
-	o.Audit.Log("ticket_comment", map[string]any{"model": out.Model})
-	return strings.TrimSpace(thinkBlock.ReplaceAllString(out.Content, "")), nil
+	return report.Plain(reportMD)
 }
 
 func (o *Orchestrator) fillReport(md string) string {
@@ -1293,7 +1271,7 @@ func (o *Orchestrator) finalize(content string) string {
 		return content
 	}
 	if !o.citesEvidence() {
-		return stripCitations(content)
+		return report.StripEvidence(content)
 	}
 	content, n := flagNoteOnlyLines(content, o.Runner.Evidence, o.noteContents())
 	if n > 0 {
@@ -1533,7 +1511,7 @@ Tu ne modifies jamais rien; tes outils sont uniquement des outils de lecture.
 Reste factuel : chaque affirmation repose sur une sortie d'outil citée [Exxx]. N'invente jamais une valeur par défaut, un comportement de produit, la signification d'un message ou d'un paramètre, ni une chronologie.
 `+writingStyle+`
 %s%s%s
-Avant de classer un constat comme anomalie, vérifie qu'il ne s'explique pas par un comportement attendu décrit dans l'environnement. Si ta tâche porte sur un problème, cherche ce qui le cause et ce qui l'empêcherait durablement (paramètre, mécanisme, documentation), pas seulement son état actuel. Pour un échec d'opération, lis d'abord le message d'erreur exact (code, sous-code, détails) : il donne souvent la cause, avant tout parcours de l'historique par fenêtres successives. Un lien de cause à effet doit être appuyé par une preuve (message d'erreur, configuration, chronologie) ; sinon présente-le comme hypothèse dans gaps. Distingue valeurs par défaut et valeurs modifiées.
+Avant de classer un constat comme anomalie, vérifie qu'il ne s'explique pas par un comportement attendu décrit dans l'environnement. Si ta tâche porte sur un problème dont la cause n'est pas déjà donnée, cherche ce qui le cause et ce qui l'empêcherait durablement (paramètre, mécanisme, documentation), pas seulement son état actuel ; reste dans l'objet de ta tâche. Ce que tes outils ne peuvent pas lire ou faire ne prouve pas que l'équipe ne le peut pas : note-le dans gaps, sans conclure sur ses droits. Pour un échec d'opération, lis d'abord le message d'erreur exact (code, sous-code, détails) : il donne souvent la cause, avant tout parcours de l'historique par fenêtres successives. Un lien de cause à effet doit être appuyé par une preuve (message d'erreur, configuration, chronologie) ; sinon présente-le comme hypothèse dans gaps. Distingue valeurs par défaut et valeurs modifiées.
 Une erreur d'outil (paramètre ou nom refusé, réponse illisible, sortie tronquée) est une limite de ta collecte, pas un constat sur l'infrastructure : note-la dans gaps, jamais dans findings. Pour tout taux, ratio ou projection, écris l'opération avec les valeurs mesurées et leurs horodatages.
 Tu travailles tant que tu progresses : la tâche s'arrête d'elle-même quand tes appels n'apportent plus rien de nouveau. Ne relis pas une donnée déjà obtenue; si un outil renvoie une erreur de syntaxe ou de paramètre, corrige au plus une fois en t'appuyant sur sa description, puis passe à autre chose et note le manque dans gaps; si une sortie est tronquée, affine la requête (filtre, match, chemin précis) plutôt que de la répéter.
 Preuves déjà collectées : les sorties d'outils de tous les tours de la session sont archivées. Avant de collecter, cherche avec evidence_search si la donnée existe déjà (outil, hôte, chemin), relis-la avec evidence_read, et ne recollecte que ce qui a pu changer depuis son heure de collecte (taille, occupation, état courant, logs récents), en le disant. Cite les preuves existantes par leur identifiant.
@@ -1574,7 +1552,7 @@ func (o *Orchestrator) modeRule() string {
 		rule += watchRule
 	}
 	if o.Change {
-		rule += "\nMode demande de changement : tu ne modifies rien, tu établis ce qu'il faudra modifier. Établis l'état actuel de ce que la demande modifie (configuration en place, versions, ressources, valeurs) avec ses preuves, puis où se fait la modification : l'IaC d'abord (dépôt, fichier, ligne et syntaxe lus), une ressource gérée par IaC se modifiant dans l'IaC, jamais à la main ; signale tout écart entre l'IaC et l'état réel. Relève les impacts de la modification (redémarrage, interruption, dépendances, flux, certificats, droits) et comment revenir en arrière. Dans tes constats, une modification à réaliser se formule avec la valeur actuelle prouvée et la valeur cible."
+		rule += "\nMode demande de changement : tu ne modifies rien, tu établis ce qu'il faudra modifier. Établis l'état actuel de ce que la demande modifie (configuration en place, versions, ressources, valeurs) avec ses preuves, puis où se fait la modification : l'IaC d'abord (dépôt, fichier, ligne et syntaxe lus), une ressource gérée par IaC se modifiant dans l'IaC, jamais à la main ; signale tout écart entre l'IaC et l'état réel. Relève ce que la modification provoque elle-même (redémarrage, interruption) et les droits qu'elle demande. Dans tes constats, une modification à réaliser se formule avec la valeur actuelle prouvée et la valeur cible."
 	}
 	if o.Tickets != nil {
 		if brief := o.Tickets.Brief(); brief != "" {
@@ -1612,7 +1590,7 @@ Reste factuel : n'invente jamais une valeur par défaut, un comportement de prod
 Environnement:
 %s
 Réponse finale : Markdown, directe et concise, sans préambule ; si la demande impose une forme ou une longueur, respecte-la strictement. Les notes de mémoire (#N) ne sont pas des preuves : cite les preuves [Exxx]. Ne fais suivre aucune annexe de preuves : clotr l'ajoute.
-%s`, role, r.Description, tools, o.webRule()+o.accessRule(), o.Environment, o.langDirective())
+%s`, role, r.Description, tools, o.webRule()+o.accessRule(), o.Environment, o.evidenceRule()+"\n"+o.langDirective())
 }
 
 func (o *Orchestrator) webRule() string {
@@ -1682,7 +1660,7 @@ func (o *Orchestrator) synthesizerSystem() string {
 	if strings.TrimSpace(o.Environment) != "" {
 		sys += "\nEnvironnement et consignes (servent à distinguer comportement attendu et anomalie):\n" + o.Environment
 	}
-	return sys + "\n" + o.langDirective()
+	return sys + o.evidenceRule() + "\n" + o.langDirective()
 }
 
 const synthesizerPrompt = `Tu rédiges la réponse finale d'une analyse d'infrastructure en lecture seule à partir des résultats des sous-agents (par tâche : constats citant leurs preuves [Exxx], points non vérifiés). Le texte des preuves n'est pas fourni : clotr ajoute lui-même l'annexe des preuves citées.

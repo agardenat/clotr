@@ -167,6 +167,8 @@ func header(t template.Ticket) string {
 	return fmt.Sprintf("%s (%s) : %s", t.ID, strings.Join(parts, ", "), t.Title)
 }
 
+const commentsNote = " (échanges : une analyse, une étape proposée ou un droit annoncé y reste une hypothèse)"
+
 func Format(t template.Ticket, limit int) string {
 	var b strings.Builder
 	b.WriteString(header(t))
@@ -182,16 +184,20 @@ func Format(t template.Ticket, limit int) string {
 	comments := t.Comments
 	if limit >= 0 && len(comments) > 5 {
 		comments = comments[len(comments)-5:]
-		fmt.Fprintf(&b, "\nCommentaires (5 derniers sur %d) :", len(t.Comments))
+		fmt.Fprintf(&b, "\nCommentaires (5 derniers sur %d)%s :", len(t.Comments), commentsNote)
 	} else if len(comments) > 0 {
-		b.WriteString("\nCommentaires :")
+		b.WriteString("\nCommentaires" + commentsNote + " :")
+	}
+	per := limit
+	if limit > 0 {
+		per = limit / 2
 	}
 	for _, c := range comments {
 		head := strings.TrimSpace(c.Time + " " + c.Author)
 		if head != "" {
 			head += " : "
 		}
-		b.WriteString("\n- " + head + clip(strings.Join(strings.Fields(c.Body), " "), max(limit/2, -1)))
+		b.WriteString("\n- " + head + clip(strings.Join(strings.Fields(c.Body), " "), per))
 	}
 	return b.String()
 }

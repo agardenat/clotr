@@ -165,3 +165,13 @@ func TestEmpty(t *testing.T) {
 		t.Fatal("blocs sans ticket")
 	}
 }
+
+func TestFormatComments(t *testing.T) {
+	tk := template.Ticket{ID: "TCK-1", Comments: []template.TicketComment{{Author: "a@example.com", Body: strings.Repeat("mot ", 100)}}}
+	if got := Format(tk, -1); !strings.Contains(got, strings.TrimSpace(tk.Comments[0].Body)) || strings.Contains(got, "[…]") {
+		t.Fatalf("commentaire archivé incomplet : %q", got)
+	}
+	if got := Format(tk, 100); !strings.HasSuffix(got, "[…]") || strings.Count(got, "mot") > 13 {
+		t.Fatalf("commentaire non limité : %q", got)
+	}
+}

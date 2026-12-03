@@ -131,13 +131,17 @@ func ticketRuntime(t *testing.T, kind string) *app {
 	return rt
 }
 
-func TestResolveTicketSwitchesMode(t *testing.T) {
+func TestResolveTicketMode(t *testing.T) {
 	for _, tc := range []struct {
 		kind             string
 		in               options
 		incident, change bool
 	}{
-		{"change", options{incident: true, ticketFlag: "auto"}, false, true},
+		{"change", options{incident: true, ticketFlag: "auto"}, true, false},
+		{"change", options{incident: true, ticketFlag: "TCK-7"}, true, false},
+		{"change", options{incident: true}, true, false},
+		{"change", options{incident: true, prevTicket: "TCK-7"}, true, false},
+		{"other", options{incident: true, ticketFlag: "auto"}, true, false},
 		{"incident", options{change: true, ticketFlag: "TCK-7"}, true, false},
 		{"change", options{ticketFlag: "auto"}, false, true},
 		{"other", options{ticketFlag: "auto"}, true, false},

@@ -42,10 +42,6 @@ func Session(name string) string { return stSession.Render(name) }
 
 func Command(s string) string { return stCommand.Render(s) }
 
-func Comment(title, body string) string {
-	return stCommand.Render(title) + "\n" + stWarn.Render(body)
-}
-
 const (
 	statusPending = "pending"
 	statusRunning = "running"

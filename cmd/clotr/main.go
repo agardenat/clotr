@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1281,17 +1280,19 @@ func (rt *app) resolveTicket(ctx context.Context, o *options, warn func(string))
 		from = template.TicketChange
 	}
 	to := from
-	switch tk.Kind {
-	case template.TicketIncident, template.TicketChange:
+	switch {
+	case o.incident:
+	case tk.Kind == template.TicketIncident, tk.Kind == template.TicketChange:
 		to = tk.Kind
-	}
-	if to == "" {
+	case to == "":
 		to = template.TicketIncident
 	}
 	o.incident, o.change = to == template.TicketIncident, to == template.TicketChange
 	if from != "" && from != to {
 		fmt.Fprintln(os.Stderr, i18n.T("ticket.switch", tk.ID, i18n.T("ticket.mode."+tk.Kind), i18n.T("ticket.mode."+from), i18n.T("ticket.mode."+to)))
 		rt.audit.Log("mode_switch", map[string]any{"ticket": tk.ID, "from": from, "to": to})
+	} else if o.incident && tk.Kind == template.TicketChange {
+		fmt.Fprintln(os.Stderr, i18n.T("ticket.keep", tk.ID, i18n.T("ticket.mode."+tk.Kind), i18n.T("ticket.mode."+to)))
 	} else if from == "" {
 		fmt.Fprintln(os.Stderr, i18n.T("ticket.mode_line", i18n.T("ticket.mode."+to)))
 	}
@@ -2063,13 +2064,13 @@ func (rt *app) runTurn(ctx context.Context, o *options, sess *session.Session, r
 		report, runErr = orch.Run(ctx, request)
 		interruptHook.Store(nil)
 	}
+	var comment string
+	if report != nil && report.Markdown != "" && ctx.Err() == nil {
+		comment = writeComment(orch, report.Markdown, turnDir)
+	}
 	queued := rt.pending.Items()
 	if report != nil && report.Markdown != "" && len(queued) > 0 {
 		report.Markdown = withPendingSection(report.Markdown, queued, o.sessName(sess.Name))
-	}
-	var comment string
-	if report != nil && report.Markdown != "" && ctx.Err() == nil {
-		comment = rt.writeComment(ctx, orch, report.Markdown, turnDir)
 	}
 	cleaned := rt.cleanup(ctx)
 	used := rt.usedModels(report)
@@ -2319,9 +2320,6 @@ func cmdRun(ctx context.Context, o *options, args []string, w io.Writer) error {
 			writeMarkdown(w, md, o.raw || o.withEvidence)
 		}
 	}
-	if res.comment != "" && !o.json {
-		printComment(os.Stderr, rt.mainTicket, res.comment)
-	}
 	if o.exportFmt != "" && md != "" {
 		if err := exportReport(ctx, o, rt.cfg, sess, len(sess.Turns), md); err != nil {
 			fmt.Fprintln(os.Stderr, i18n.T("cli.error"), err)
@@ -2334,12 +2332,8 @@ func cmdRun(ctx context.Context, o *options, args []string, w io.Writer) error {
 	return runErr
 }
 
-func (rt *app) writeComment(ctx context.Context, orch *orchestrator.Orchestrator, md, dir string) string {
-	c, err := orch.Comment(ctx, md)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, i18n.T("cli.warning"), i18n.T("ticket.comment_failed", err))
-		return ""
-	}
+func writeComment(orch *orchestrator.Orchestrator, md, dir string) string {
+	c := orch.Comment(md)
 	if c == "" {
 		return ""
 	}
@@ -2349,27 +2343,11 @@ func (rt *app) writeComment(ctx context.Context, orch *orchestrator.Orchestrator
 	return c
 }
 
-func printComment(f *os.File, main *template.Ticket, text string) {
-	title := i18n.T("ticket.comment_noticket")
-	if main != nil {
-		title = i18n.T("ticket.comment", main.ID)
-	}
-	title += " :"
-	if i18n.UI() != "fr" {
-		title = strings.TrimSuffix(title, " :") + ":"
-	}
-	if term.IsTerminal(f.Fd()) {
-		fmt.Fprintln(f, "\n"+progress.Comment(title, text))
-		return
-	}
-	fmt.Fprintln(f, "\n"+title+"\n"+text)
-}
-
 func withRequest(md string, turns []session.Turn) string {
 	if strings.TrimSpace(md) == "" || len(turns) == 0 {
 		return md
 	}
-	if clientDocument(turns[len(turns)-1]) {
+	if last := turns[len(turns)-1]; clientDocument(last) || last.Mode == template.TicketIncident || last.Mode == template.TicketChange {
 		return stripRequest(md)
 	}
 	var b strings.Builder
@@ -2469,8 +2447,16 @@ func stripRequest(md string) string {
 }
 
 func (o *options) fullReport(md, sessDir string) string {
-	if !o.withEvidence || md == "" {
+	if md == "" {
 		return md
+	}
+	if !o.withEvidence {
+		for _, t := range i18n.All("evidence.title") {
+			if body, ok := evidence.StripAnnex(md, t); ok {
+				md = body + "\n"
+			}
+		}
+		return report.StripEvidence(md)
 	}
 	titles, full, missing := i18n.All("evidence.title"), i18n.All("evidence.full"), i18n.All("evidence.missing")
 	for i, t := range titles {
@@ -2880,7 +2866,7 @@ func cmdResynthesize(ctx context.Context, o *options, name string, w io.Writer) 
 	md, model, err := orch.Synthesize(ctx, sess.Turns[n-1].Request, results)
 	var comment string
 	if err == nil && md != "" {
-		comment = rt.writeComment(ctx, orch, md, dir)
+		comment = writeComment(orch, md, dir)
 	}
 	events.Close()
 	if err != nil {
@@ -2911,7 +2897,6 @@ func cmdResynthesize(ctx context.Context, o *options, name string, w io.Writer) 
 		writeMarkdown(w, md, o.raw || o.withEvidence)
 	}
 	if comment != "" {
-		printComment(os.Stderr, rt.mainTicket, comment)
 		fmt.Fprintln(os.Stderr, i18n.T("ticket.comment_saved", filepath.Join(dir, "comment.txt")))
 	}
 	if o.exportFmt == "" {
@@ -3088,13 +3073,6 @@ func cmdSession(ctx context.Context, o *options, name string, w io.Writer) error
 	} else if o.exportFmt == "" {
 		fmt.Fprintln(os.Stderr)
 		writeMarkdown(w, report, o.raw || o.withEvidence)
-		if c, err := os.ReadFile(filepath.Join(s.TurnDir(n), "comment.txt")); err == nil && len(bytes.TrimSpace(c)) > 0 {
-			var main *template.Ticket
-			if id := s.Turns[n-1].Ticket; id != "" {
-				main = &template.Ticket{ID: id}
-			}
-			printComment(os.Stderr, main, strings.TrimSpace(string(c)))
-		}
 	}
 	if o.exportFmt == "" {
 		return nil
