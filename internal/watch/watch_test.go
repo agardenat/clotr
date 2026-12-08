@@ -360,3 +360,90 @@ func TestFmtLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestCaptureWaitsForGo(t *testing.T) {
+	s, inst, ev, ek := newStore(t)
+	log := filepath.Join(inst.root, "app.log")
+	if err := os.WriteFile(log, []byte("avant la préparation\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(t, s, `{"kind":"file","instance":"vm","host":"h1","path":"`+log+`","why":"journal"}`); err != nil {
+		t.Fatal(err)
+	}
+	asked := make(chan string, 1)
+	release := make(chan struct{})
+	s.Go = func(ctx context.Context, q string) error {
+		asked <- q
+		select {
+		case <-release:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	var sum Summary
+	done := make(chan struct{})
+	go func() {
+		sum = s.Capture(context.Background(), 0)
+		close(done)
+	}()
+	q := <-asked
+	if !strings.Contains(q, "1/1") {
+		t.Errorf("question : %s", q)
+	}
+	if !s.Waiting() {
+		t.Error("déclaration encore possible pendant l'attente du go")
+	}
+	appendTo(t, log, "entre la préparation et le go\n")
+	close(release)
+	waitFor(t, func() bool { return len(ek.kind("waiting")) == 1 })
+	appendTo(t, log, "après le go\n")
+	waitFor(t, func() bool { return len(ek.kind("captured")) >= 1 })
+	s.Stop()
+	<-done
+	if sum.Reason != "stopped" || len(sum.Sources) != 1 {
+		t.Fatalf("%+v", sum)
+	}
+	it, _ := ev.Item(sum.Sources[0].Evidence)
+	data, _ := os.ReadFile(it.File)
+	if text := string(data); !strings.Contains(text, "après le go") || strings.Contains(text, "entre la préparation") {
+		t.Errorf("fenêtre de capture :\n%s", text)
+	}
+}
+
+func TestCaptureAbortedBeforeGo(t *testing.T) {
+	s, inst, _, _ := newStore(t)
+	log := filepath.Join(inst.root, "app.log")
+	if err := os.WriteFile(log, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(t, s, `{"kind":"file","instance":"vm","host":"h1","path":"`+log+`","why":"journal"}`); err != nil {
+		t.Fatal(err)
+	}
+	s.Go = func(ctx context.Context, _ string) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	done := make(chan Summary)
+	go func() { done <- s.Capture(context.Background(), 0) }()
+	waitFor(t, s.Waiting)
+	s.Stop()
+	if sum := <-done; sum.Reason != "aborted" || len(sum.Sources) != 0 {
+		t.Fatalf("%+v", sum)
+	}
+}
+
+func TestCaptureWithoutTerminalStartsAtOnce(t *testing.T) {
+	s, inst, _, _ := newStore(t)
+	log := filepath.Join(inst.root, "app.log")
+	if err := os.WriteFile(log, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(t, s, `{"kind":"file","instance":"vm","host":"h1","path":"`+log+`","why":"journal"}`); err != nil {
+		t.Fatal(err)
+	}
+	s.Go = func(context.Context, string) error { return errors.New("pas de terminal") }
+	if sum := s.Capture(context.Background(), 100*time.Millisecond); sum.Reason != "duration" || len(sum.Sources) != 1 {
+		t.Fatalf("%+v", sum)
+	}
+}

@@ -997,6 +997,10 @@ func setup(ctx context.Context, o *options, withAudit bool) (*app, error) {
 		rt.citeEvidence = o.withEvidence
 		if o.watch {
 			rt.watch = watch.New(rt.watchInstance, rt.evidence, rt.audit)
+			rt.watch.Go = func(ctx context.Context, question string) error {
+				_, err := creds.Ask(ctx, question)
+				return err
+			}
 			if o.watchEvery > 0 {
 				rt.watch.Interval = o.watchEvery
 			}

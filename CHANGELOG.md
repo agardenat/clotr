@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.102.0] - 2026-12-08
+- Ajout : `--suivi` attend Entrée une fois les sources prêtes avant de démarrer la capture (relevé de départ refait au démarrage, Ctrl-C abandonne la capture et conclut sur la préparation) ; démarrage immédiat sans terminal.
+
 ## [0.101.0] - 2026-12-03
 - Ajout : primitive `notice(text)` des templates, ligne affichée pendant le run (tableau, `--plain`, conversation, `--progress-json`) et écrite dans l'audit, une fois par message ; `notices()` dans les tests de templates.
 - Modification : compte rendu de réunion sans numérotation, un sujet par puce et ses points en sous-puces, tableaux de planning et de correspondance dans leur section.

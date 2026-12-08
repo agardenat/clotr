@@ -155,6 +155,7 @@ type Store struct {
 	Events   progress.Sink
 	Interval time.Duration
 	Dir      string
+	Go       func(ctx context.Context, question string) error
 
 	lookup     func(name string) (Instance, bool)
 	followable []string
@@ -254,6 +255,19 @@ func (s *Store) Capture(ctx context.Context, limit time.Duration) Summary {
 		}()
 	}
 	wg.Wait()
+	if !s.gate(ctx, srcs) {
+		for _, src := range srcs {
+			if src.live != nil {
+				_ = src.live.Close()
+			}
+		}
+		sum.End, sum.Reason = s.now(), "aborted"
+		if ctx.Err() != nil {
+			sum.Reason = "cancelled"
+		}
+		s.audit.Log("watch_end", map[string]any{"reason": sum.Reason, "start": sum.Start, "end": sum.End})
+		return sum
+	}
 	sum.Start = s.now()
 	for _, src := range srcs {
 		s.Events.Emit(progress.Event{Task: src.ID, Kind: "start", Model: src.where(), Detail: src.Label()})
@@ -353,6 +367,60 @@ func (s *Store) Capture(ctx context.Context, limit time.Duration) Summary {
 	}
 	s.audit.Log("watch_end", map[string]any{"reason": sum.Reason, "start": sum.Start, "end": sum.End, "sources": sum.Sources})
 	return sum
+}
+
+func (s *Store) gate(ctx context.Context, srcs []*Source) bool {
+	if s.Go == nil {
+		return true
+	}
+	ready := 0
+	for _, src := range srcs {
+		if src.lastErr == "" {
+			ready++
+		}
+	}
+	s.waiting.Store(true)
+	defer s.waiting.Store(false)
+	gctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	res := make(chan error, 1)
+	go func() { res <- s.Go(gctx, i18n.T("watch.ready", ready, len(srcs))) }()
+	var err error
+	select {
+	case err = <-res:
+	case <-s.stop:
+		cancel()
+		<-res
+		s.audit.Log("watch_aborted", map[string]any{"ready": ready, "sources": len(srcs)})
+		return false
+	case <-ctx.Done():
+		cancel()
+		<-res
+		return false
+	}
+	if ctx.Err() != nil {
+		return false
+	}
+	if err != nil {
+		s.audit.Log("watch_go_unavailable", map[string]any{"error": err.Error()})
+		return true
+	}
+	s.audit.Log("watch_go", map[string]any{"ready": ready, "sources": len(srcs)})
+	var wg sync.WaitGroup
+	for _, src := range srcs {
+		src.content.Reset()
+		src.errors, src.lastErr, src.initial = nil, "", ""
+		if src.live != nil {
+			_ = src.live.Truncate(0)
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s.baseline(ctx, src)
+		}()
+	}
+	wg.Wait()
+	return ctx.Err() == nil
 }
 
 func fmtLimit(d time.Duration) string {

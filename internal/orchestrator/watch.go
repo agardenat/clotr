@@ -43,6 +43,12 @@ func (o *Orchestrator) captureStep(ctx context.Context) Result {
 		return r
 	}
 	sum := o.Watch.Capture(ctx, o.WatchFor)
+	if sum.Reason == "aborted" {
+		r.Status, r.Error = "skipped", i18n.T("watch.aborted")
+		r.Gaps = []string{"capture abandonnée avant le démarrage : l'action n'a pas été suivie, seules les sources préparées sont connues"}
+		o.ConcludeNow()
+		return r
+	}
 	dur := sum.End.Sub(sum.Start).Truncate(time.Second)
 	planned := ""
 	if sum.Limit > 0 {

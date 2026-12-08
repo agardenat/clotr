@@ -5,7 +5,7 @@ func init() {
 }
 
 var watchMsgs = map[string]msg{
-	"cli.flag.watch":          {"live follow of an action: clotr finds the logs and states tied to the action described in the request, waits while the action is reproduced and captures everything that arrives on them (matching lines shown live), then Ctrl-C ends the wait and the capture is analysed; alias --suivi", "suivi en direct d'une action : clotr repère les logs et états liés à l'action décrite dans la demande, attend pendant qu'elle est reproduite et capte tout ce qui y arrive (lignes retenues affichées en direct), puis Ctrl-C arrête l'attente et la capture est analysée ; alias --watch"},
+	"cli.flag.watch":          {"live follow of an action: clotr finds the logs and states tied to the action described in the request, asks for Enter once its sources are ready, then waits while the action is reproduced and captures everything that arrives on them (matching lines shown live), then Ctrl-C ends the wait and the capture is analysed; alias --suivi", "suivi en direct d'une action : clotr repère les logs et états liés à l'action décrite dans la demande, demande Entrée une fois les sources prêtes, puis attend pendant qu'elle est reproduite et capte tout ce qui y arrive (lignes retenues affichées en direct), puis Ctrl-C arrête l'attente et la capture est analysée ; alias --watch"},
 	"cli.flag.watch_for":      {"with --watch: end the wait after this duration (e.g. 10m) instead of waiting for Ctrl-C; takes precedence over a duration given in the request", "avec --suivi : arrête l'attente après cette durée (ex. 10m) au lieu d'attendre Ctrl-C ; prime sur une durée donnée dans la demande"},
 	"cli.flag.watch_every":    {"with --watch: delay between two reads of each source (default 5s)", "avec --suivi : délai entre deux lectures de chaque source (défaut 5s)"},
 	"cli.err.watch_modes":     {"--watch/--suivi: incompatible with --incident, --panic, --change, --cve, --ticket, --upgrade, --dat, --diagram, --chat and --direct", "--watch/--suivi : incompatible avec --incident, --panic, --change, --cve, --ticket, --upgrade, --dat, --diagram, --chat et --direct"},
@@ -28,6 +28,8 @@ var watchMsgs = map[string]msg{
 	"watch.reason.stopped":    {"Ctrl-C", "Ctrl-C"},
 	"watch.reason.duration":   {"duration reached", "durée atteinte"},
 	"watch.reason.cancelled":  {"run cancelled", "run annulé"},
+	"watch.ready":             {"%d/%d sources ready: press Enter to start the capture, then reproduce the action — Ctrl-C gives up the capture ", "%d/%d sources prêtes : Entrée pour démarrer la capture, puis reproduisez l'action — Ctrl-C abandonne la capture "},
+	"watch.aborted":           {"capture given up before the start: nothing captured", "capture abandonnée avant le démarrage : rien de capté"},
 	"probe.alert.reboot":      {"host rebooted since the previous sample", "hôte redémarré depuis le relevé précédent"},
 	"probe.alert.busy":        {"CPU busy %.0f%%", "CPU occupé à %.0f %%"},
 	"probe.alert.iowait":      {"iowait %.0f%%", "iowait %.0f %%"},
