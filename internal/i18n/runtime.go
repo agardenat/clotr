@@ -60,6 +60,7 @@ var runtimeMsgs = map[string]msg{
 	"session.invalid_name":    {"invalid session name %q", "nom de session invalide %q"},
 	"session.not_found":       {"session %s not found", "session %s introuvable"},
 	"ssh.auth":                {"SSH authentication refused", "authentification SSH refusée"},
+	"ssh.key_refused":         {"%s@%s: key %s refused by the server (key not authorized for this account, or account not allowed from this source), and no password: %w", "%s@%s : clé %s refusée par le serveur (clé non autorisée pour ce compte, ou compte refusé depuis cette source), et pas de mot de passe : %w"},
 	"ssh.host_key":            {"host_key %q is invalid (accept-new|accept-changed|strict|insecure)", "host_key %q invalide (accept-new|accept-changed|strict|insecure)"},
 	"ssh.host_replaced":       {"%s: SSH host key of %s changed (%s → %s), new key recorded (host_key: accept-changed)", "%s : clé d'hôte SSH de %s changée (%s → %s), nouvelle clé enregistrée (host_key : accept-changed)"},
 	"ssh.vault_unavailable":   {"SSH key in Vault: Vault reading not available", "clé SSH dans Vault : lecture Vault non disponible"},

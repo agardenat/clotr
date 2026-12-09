@@ -299,6 +299,11 @@ func TestPoolPasswordFallbackAndStdin(t *testing.T) {
 	if _, err := pool2.Exec(context.Background(), noKey, "true", 100); err == nil || !strings.Contains(err.Error(), "nor password") {
 		t.Fatalf("absence de clé et de mot de passe: %v", err)
 	}
+	noPassword := ep
+	noPassword.Password = func(context.Context) (string, error) { return "", errors.New("no terminal") }
+	if _, err := pool2.Exec(context.Background(), noPassword, "true", 100); err == nil || !strings.Contains(err.Error(), "refused by the server") || !strings.Contains(err.Error(), keyPath) || !strings.Contains(err.Error(), "no terminal") {
+		t.Fatalf("clé refusée sans mot de passe: %v", err)
+	}
 }
 
 func TestPoolPasswordRetype(t *testing.T) {

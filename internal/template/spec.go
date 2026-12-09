@@ -19,6 +19,8 @@ import (
 	"github.com/agardenat/clotr/internal/report"
 )
 
+var Platforms = []string{"linux", "windows", "macos", "other"}
+
 type Template struct {
 	Name         string               `yaml:"name"`
 	Kind         string               `yaml:"kind"`
@@ -40,6 +42,7 @@ type Template struct {
 	MinVersion   string               `yaml:"min_version"`
 	Architecture *bool                `yaml:"architecture"`
 	Checklist    []string             `yaml:"checklist"`
+	Platforms    []string             `yaml:"platforms"`
 	Modes        map[string]ModeSpec  `yaml:"modes"`
 
 	Source     string `yaml:"-"`
@@ -275,6 +278,11 @@ func (t *Template) validate() error {
 			fail(i18n.T("tpl.spec.env", i, e))
 		}
 	}
+	for i, p := range t.Platforms {
+		if !slices.Contains(Platforms, p) {
+			fail(i18n.T("tpl.spec.platform", i, p, strings.Join(Platforms, ", ")))
+		}
+	}
 	for i, f := range t.Files {
 		if strings.TrimSpace(f) == "" {
 			fail(i18n.T("tpl.spec.file", i))
@@ -315,7 +323,8 @@ func (t *Template) validate() error {
 		}
 		seen[name] = true
 	}
-	if nssh > 0 {
+	files := len(t.SSHPaths.Allow)+len(t.SSHPaths.Deny) > 0 || slices.ContainsFunc(t.Tools, func(ts ToolSpec) bool { return fileKinds[ts.Kind] })
+	if nssh > 0 && files {
 		if err := checkPaths(t.SSHPaths); err != nil {
 			fail(err.Error())
 		}

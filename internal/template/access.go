@@ -251,9 +251,24 @@ func (in *Instance) authorizeCommand(ctx context.Context, where string, argv []s
 	if err := access.CheckArgv(argv); err != nil {
 		return err
 	}
-	shown := access.Display(argv)
+	return in.authorize(ctx, where, argv, access.Display(argv), in.commands.Check(argv), func(trusted []string) error {
+		return access.ReadOnlyAllowing(argv, trusted, in.commands)
+	})
+}
+
+func (in *Instance) authorizePowerShell(ctx context.Context, where, script string) error {
+	argv := []string{script}
+	if err := access.CheckArgv(argv); err != nil {
+		return err
+	}
+	return in.authorize(ctx, where, argv, script, access.CheckPowerShell(script, in.commands), func([]string) error {
+		return access.PowerShellReadOnly(script, in.commands)
+	})
+}
+
+func (in *Instance) authorize(ctx context.Context, where string, argv []string, shown string, decision access.Decision, readOnly func(trusted []string) error) error {
 	f := map[string]any{"where": where, "argv": argv}
-	switch in.commands.Check(argv) {
+	switch decision {
 	case access.Allowed:
 		f["decision"] = "allowed"
 		in.audit("exec_decision", f)
@@ -272,7 +287,7 @@ func (in *Instance) authorizeCommand(ctx context.Context, where string, argv []s
 		in.audit("exec_decision", f)
 		return nil
 	}
-	roErr := access.ReadOnlyAllowing(argv, trusted, in.commands)
+	roErr := readOnly(trusted)
 	if roErr == nil {
 		f["decision"] = "readonly"
 		in.audit("exec_decision", f)

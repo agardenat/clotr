@@ -167,11 +167,13 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 - Connecteurs `http`, `ssh`, `local`, `shell`, `mcp`.
 - Primitives `http`, `ssh`, `mcp`, `jq`, `vault`, `crypto`, `file`, `drawio`, `parallel`, `sleep`, `notice` (ligne affichée pendant le run).
 - Outils génériques `ssh_list`, `ssh_read`, `ssh_tail`, `ssh_grep`, `ssh_disk`, `ssh_resolve`, `log_stats`, `ssh_exec`.
+- `ssh.powershell(host, script, prefix=[…])` : script PowerShell en clair sur un hôte Windows (OpenSSH, shell PowerShell par défaut) ou par une commande de rebond (`prefix`) ; analyse de lecture seule des pipelines de consultation (`Get-*` hors comptes et secrets, `Select-Object`, `Where-Object` sans bloc, `reg query`, `sc.exe query`…), le reste confirmé.
 - Outils `kind: mcp` publiés depuis un serveur MCP.
 - Activation d'une instance au premier appel, proposée seulement si la demande la cite.
 - Identifiants par variable, Vault ou saisie, demandés avant les tâches.
 - `checklist`, `modes`, `keywords`, `companions`, `hints`, `min_version`, `architecture`.
 - Kinds `startup` (`git.sync`), `tickets`, `secrets`, `document`, `diagram`.
+- `platforms` : systèmes analysés par le template, repris par client dans `clotr clients --json`.
 - Tests sans réseau par `clotr templates test`.
 
 ### Accès

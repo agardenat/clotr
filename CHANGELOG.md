@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.104.0] - 2026-12-09
+- Ajout : `platforms` des templates (linux, windows, macos, other), systèmes analysés ; `clotr clients --json` donne par client l'union des `platforms` de ses instances actives.
+- Modification : `ssh_paths` exigé seulement avec un outil de fichiers (`ssh_list`, `ssh_read`, `ssh_tail`, `ssh_grep`, `ssh_disk`, `log_stats`) ou s'il est déclaré.
+- Modification : clé SSH refusée sans mot de passe de repli : message « clé … refusée par le serveur » au lieu de « identifiants absents ».
+- Ajout : primitive `ssh.powershell(host, script, target, prefix)`, script PowerShell envoyé en clair (sortie UTF-8, sans barre de progression), directement ou par une commande de rebond ; niveau `exec`.
+- Ajout : analyse de lecture seule PowerShell : pipelines de cmdlets de consultation, `reg query`, `sc.exe` en consultation ; blocs, sous-expressions, variables, appels, redirections, autre ordinateur (`-ComputerName`, `-Credential`, chemin UNC), lecture de comptes, de secrets, de chemins sensibles et `Win32_Product` soumis à confirmation ; règles `commands` appliquées à chaque commande du pipeline.
+- Ajout : `platforms` obligatoire dans `cve_advisory` (systèmes d'exploitation du composant touché : linux, windows, macos, other), affiché dans la fiche et exporté par `clotr cve --json` ; fiche en cache sans `platforms` rédigée de nouveau.
+
 ## [0.103.0] - 2026-12-09
 - Ajout : `clotr export --mode <mode>`, type de document transmis au template (`document` par défaut, ou un mode de run comme `upgrade`, `change`, `incident`, `cve`, `minutes`) ; type inconnu refusé.
 

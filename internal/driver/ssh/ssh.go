@@ -137,6 +137,13 @@ func (p *Pool) signer(ctx context.Context, e Endpoint) (gossh.Signer, error) {
 
 const DefaultKeyField = "private_key"
 
+func keyLabel(e Endpoint) string {
+	if e.KeyVault != "" {
+		return "vault:" + KeyRef(e.KeyVault, e.KeyField)
+	}
+	return e.KeyPath
+}
+
 func KeyRef(ref, field string) string {
 	if strings.Contains(ref, "#") {
 		return ref
@@ -286,6 +293,7 @@ func (p *Pool) client(ctx context.Context, e Endpoint) (*gossh.Client, error) {
 	if e.KeyPath == "" && e.KeyVault == "" && e.Password == nil {
 		return nil, i18n.E("ssh.no_auth")
 	}
+	keyRefused := false
 	if e.KeyPath != "" || e.KeyVault != "" {
 		signer, err := p.signer(ctx, e)
 		if err != nil {
@@ -308,6 +316,7 @@ func (p *Pool) client(ctx context.Context, e Endpoint) (*gossh.Client, error) {
 		case err != nil && (e.Password == nil || !errors.Is(err, ErrAuth)):
 			return nil, err
 		}
+		keyRefused = err != nil
 	}
 	hk, err := p.hostKeyCallback(false, nil)
 	if err != nil {
@@ -316,6 +325,9 @@ func (p *Pool) client(ctx context.Context, e Endpoint) (*gossh.Client, error) {
 	for attempt := 1; c == nil; attempt++ {
 		pw, err := e.Password(ctx)
 		if err != nil {
+			if keyRefused && attempt == 1 {
+				return nil, i18n.E("ssh.key_refused", e.User, net.JoinHostPort(e.Host, strconv.Itoa(e.Port)), keyLabel(e), err)
+			}
 			return nil, err
 		}
 		answer := func(_, _ string, questions []string, echos []bool) ([]string, error) {

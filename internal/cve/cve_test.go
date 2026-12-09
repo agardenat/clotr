@@ -50,19 +50,19 @@ func TestAdvisoryReportAndInbox(t *testing.T) {
 	if !slices.Equal(s.Missing(), []string{"CVE-2026-0001"}) {
 		t.Fatal(s.Missing())
 	}
-	if _, err := adv.Call(t0, json.RawMessage(`{"cve":"CVE-2026-0001","product":"x","affected":"x","fixed":"x","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"detection":"x","summary":"s","mitigation":"m","remediation":"r"}`)); err == nil || !strings.Contains(err.Error(), "commands") {
+	if _, err := adv.Call(t0, json.RawMessage(`{"cve":"CVE-2026-0001","product":"x","affected":"x","fixed":"x","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"platforms":["linux"],"detection":"x","summary":"s","mitigation":"m","remediation":"r"}`)); err == nil || !strings.Contains(err.Error(), "commands") {
 		t.Fatalf("fiche sans commandes: %v", err)
 	}
-	if _, err := adv.Call(t0, json.RawMessage(`{"cve":"CVE-2026-9999","product":"x","affected":"x","fixed":"x","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"detection":"x","summary":"s","mitigation":"m","remediation":"r","commands":["x"]}`)); err == nil {
+	if _, err := adv.Call(t0, json.RawMessage(`{"cve":"CVE-2026-9999","product":"x","affected":"x","fixed":"x","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"platforms":["linux"],"detection":"x","summary":"s","mitigation":"m","remediation":"r","commands":["x"]}`)); err == nil {
 		t.Fatal("CVE hors demande acceptée")
 	}
-	if _, err := adv.Call(t0, json.RawMessage(`{"cve":"cve-2026-0001","product":"PHP","affected":"8.2 < 8.2.27","fixed":"8.2.27","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"detection":"php -v","summary":"s","mitigation":"m","remediation":"r","commands":["php -v","rpm -qa  | grep -i php"],"evidence":["`+src+`"]}`)); err != nil {
+	if _, err := adv.Call(t0, json.RawMessage(`{"cve":"cve-2026-0001","product":"PHP","affected":"8.2 < 8.2.27","fixed":"8.2.27","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"platforms":["linux"],"detection":"php -v","summary":"s","mitigation":"m","remediation":"r","commands":["php -v","rpm -qa  | grep -i php"],"evidence":["`+src+`"]}`)); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(s.Commands(), []string{"php -v", "rpm -qa | grep -i php"}) || !strings.Contains(s.Advisories()[0].line(), "`rpm -qa | grep -i php`") {
 		t.Fatalf("commandes: %v", s.Commands())
 	}
-	if _, err := adv.Call(t0, json.RawMessage(`{"cve":"CVE-2026-0001","product":"x","affected":"x","fixed":"x","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"detection":"x","summary":"s","mitigation":"m","remediation":"r","commands":["a\nb"]}`)); err == nil {
+	if _, err := adv.Call(t0, json.RawMessage(`{"cve":"CVE-2026-0001","product":"x","affected":"x","fixed":"x","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"platforms":["linux"],"detection":"x","summary":"s","mitigation":"m","remediation":"r","commands":["a\nb"]}`)); err == nil {
 		t.Fatal("commande multiligne acceptée")
 	}
 	if len(s.Missing()) != 0 || !s.Advisories()[0].Verified {
@@ -133,7 +133,7 @@ func TestAdvisoryReportAndInbox(t *testing.T) {
 func TestUnverifiedAdvisory(t *testing.T) {
 	s := New([]string{"CVE-2026-0002"}, memory.NewStore(), evidence.Open(t.TempDir(), 1), audit.Nop())
 	ctx := tools.WithCaller(context.Background(), tools.Caller{Task: "t0"})
-	if _, err := s.Tools()[0].Call(ctx, json.RawMessage(`{"cve":"CVE-2026-0002","product":"x","affected":"y","fixed":"z","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"detection":"w","summary":"s","mitigation":"m","remediation":"r","commands":["x --version"]}`)); err != nil {
+	if _, err := s.Tools()[0].Call(ctx, json.RawMessage(`{"cve":"CVE-2026-0002","product":"x","affected":"y","fixed":"z","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"platforms":["linux"],"detection":"w","summary":"s","mitigation":"m","remediation":"r","commands":["x --version"]}`)); err != nil {
 		t.Fatal(err)
 	}
 	if a := s.Advisories()[0]; a.Verified || !strings.Contains(a.line(), "NON VÉRIFIÉE") {
@@ -204,7 +204,7 @@ func TestTriageReminder(t *testing.T) {
 	}
 	ctx := tools.WithCaller(context.Background(), reader)
 	fiche := func(id string) json.RawMessage {
-		return json.RawMessage(`{"cve":"` + id + `","product":"p","affected":"a","fixed":"f","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"detection":"d","summary":"s","mitigation":"m","remediation":"r","commands":["p -v"],"evidence":["` + last + `"]}`)
+		return json.RawMessage(`{"cve":"` + id + `","product":"p","affected":"a","fixed":"f","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"platforms":["linux"],"detection":"d","summary":"s","mitigation":"m","remediation":"r","commands":["p -v"],"evidence":["` + last + `"]}`)
 	}
 	if _, err := s.Tools()[0].Call(ctx, fiche("CVE-2026-0003")); err != nil {
 		t.Fatal(err)
@@ -299,14 +299,14 @@ func TestSubjectsAndCompromise(t *testing.T) {
 	subject := "LiteLLM 1.107.0 supply chain"
 	s := New([]string{subject}, memory.NewStore(), ev, audit.Nop())
 	ctx := tools.WithCaller(context.Background(), tools.Caller{Task: "t1"})
-	if _, err := s.Tools()[0].Call(ctx, json.RawMessage(`{"cve":"litellm 1.107.0 SUPPLY chain","kind":"compromise","product":"litellm (PyPI)","affected":"1.107.0","fixed":"1.106.x","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"detection":"pip show litellm","summary":"s","mitigation":"m","remediation":"r","commands":["pip show litellm"],"iocs":["/tmp/.x","evil.example"]}`)); err != nil {
+	if _, err := s.Tools()[0].Call(ctx, json.RawMessage(`{"cve":"litellm 1.107.0 SUPPLY chain","kind":"compromise","product":"litellm (PyPI)","affected":"1.107.0","fixed":"1.106.x","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"platforms":["linux"],"detection":"pip show litellm","summary":"s","mitigation":"m","remediation":"r","commands":["pip show litellm"],"iocs":["/tmp/.x","evil.example"]}`)); err != nil {
 		t.Fatal(err)
 	}
 	a := s.Advisories()[0]
 	if a.CVE != subject || a.Kind != KindCompr || len(a.IOCs) != 2 || !strings.Contains(a.line(), "(compromission)") || !strings.Contains(a.line(), "evil.example") {
 		t.Fatalf("fiche: %+v", a)
 	}
-	if _, err := s.Tools()[0].Call(ctx, json.RawMessage(`{"cve":"`+subject+`","kind":"ransomware","product":"x","affected":"x","fixed":"x","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"detection":"x","summary":"s","mitigation":"m","remediation":"r","commands":["x"]}`)); err == nil {
+	if _, err := s.Tools()[0].Call(ctx, json.RawMessage(`{"cve":"`+subject+`","kind":"ransomware","product":"x","affected":"x","fixed":"x","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"platforms":["linux"],"detection":"x","summary":"s","mitigation":"m","remediation":"r","commands":["x"]}`)); err == nil {
 		t.Fatal("kind invalide accepté")
 	}
 	for asset, st := range map[string]string{"gw/alpha": "compromised", "gw/beta": "vulnerable", "gw/other": "clean"} {
@@ -334,8 +334,16 @@ func TestHostComponent(t *testing.T) {
 	if _, err := adv.Call(ctx, json.RawMessage(`{`+base+`}`)); err == nil || !strings.Contains(err.Error(), "host_component") {
 		t.Fatalf("fiche sans host_component: %v", err)
 	}
-	if _, err := adv.Call(ctx, json.RawMessage(`{`+base+`,"host_component":true}`)); err != nil {
+	for _, bad := range []string{``, `,"platforms":[]`, `,"platforms":["solaris"]`} {
+		if _, err := adv.Call(ctx, json.RawMessage(`{`+base+`,"host_component":true`+bad+`}`)); err == nil || !strings.Contains(err.Error(), "platforms") {
+			t.Fatalf("fiche avec platforms %q: %v", bad, err)
+		}
+	}
+	if _, err := adv.Call(ctx, json.RawMessage(`{`+base+`,"host_component":true,"platforms":["Windows","linux","windows"]}`)); err != nil {
 		t.Fatal(err)
+	}
+	if a := s.Advisories()[0]; !slices.Equal(a.Platforms, []string{"linux", "windows"}) || !strings.Contains(a.line(), "systèmes : linux, windows") {
+		t.Fatalf("platforms: %v %s", a.Platforms, a.line())
 	}
 	if !strings.Contains(s.Advisories()[0].line(), "composant de l'hôte") {
 		t.Fatal(s.Advisories()[0].line())
@@ -408,7 +416,7 @@ func TestNotHostComponentKeepsImageRule(t *testing.T) {
 	e := ev.Add("t1", "x", "{}", "o", nil)
 	s := New([]string{"CVE-2026-0021"}, memory.NewStore(), ev, audit.Nop())
 	ctx := tools.WithCaller(context.Background(), tools.Caller{Task: "t1"})
-	if _, err := s.Tools()[0].Call(ctx, json.RawMessage(`{"cve":"CVE-2026-0021","product":"php","affected":"< 2","fixed":"2","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"detection":"php -v","summary":"s","mitigation":"m","remediation":"r","commands":["php -v"]}`)); err != nil {
+	if _, err := s.Tools()[0].Call(ctx, json.RawMessage(`{"cve":"CVE-2026-0021","product":"php","affected":"< 2","fixed":"2","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"platforms":["linux"],"detection":"php -v","summary":"s","mitigation":"m","remediation":"r","commands":["php -v"]}`)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Tools()[1].Call(ctx, json.RawMessage(`{"cve":"CVE-2026-0021","asset":"k8s/prod/ns/web","asset_type":"image","status":"clean","detail":"php absent de l'image","evidence":["`+e+`"]}`)); err != nil {
@@ -423,7 +431,7 @@ func TestAdvisoryScoreAndCard(t *testing.T) {
 	rec := &cardEvents{}
 	s.Events = rec
 	ctx := tools.WithCaller(context.Background(), tools.Caller{Task: "t0"})
-	base := `"cve":"CVE-2026-0005","product":"Noyau","affected":"< 6.6.159","fixed":"6.6.159","host_component":true,"detection":"version du noyau","summary":"s","mitigation":"m","remediation":"r","commands":["uname -r","rpm -q kernel"],"evidence":["` + src + `"]`
+	base := `"cve":"CVE-2026-0005","product":"Noyau","affected":"< 6.6.159","fixed":"6.6.159","host_component":true,"platforms":["linux"],"detection":"version du noyau","summary":"s","mitigation":"m","remediation":"r","commands":["uname -r","rpm -q kernel"],"evidence":["` + src + `"]`
 	if _, err := s.Tools()[0].Call(ctx, json.RawMessage(`{`+base+`}`)); err == nil || !strings.Contains(err.Error(), "score requis") {
 		t.Fatalf("faille sans score acceptée: %v", err)
 	}
@@ -448,7 +456,7 @@ func TestAdvisoryScoreAndCard(t *testing.T) {
 	if adv := s.Advisories()[0]; !strings.Contains(adv.line(), "score : CVSS 3.1 7.8 HIGH") {
 		t.Fatalf("score absent de la fiche transmise: %s", adv.line())
 	}
-	if _, err := s.Tools()[0].Call(ctx, json.RawMessage(`{"cve":"CVE-2026-0005","kind":"compromise","product":"p","affected":"1.0","fixed":"0.9","host_component":false,"detection":"d","summary":"s","mitigation":"m","remediation":"r","commands":["p -v"]}`)); err != nil {
+	if _, err := s.Tools()[0].Call(ctx, json.RawMessage(`{"cve":"CVE-2026-0005","kind":"compromise","product":"p","affected":"1.0","fixed":"0.9","host_component":false,"platforms":["linux"],"detection":"d","summary":"s","mitigation":"m","remediation":"r","commands":["p -v"]}`)); err != nil {
 		t.Fatalf("compromission sans score refusée: %v", err)
 	}
 }

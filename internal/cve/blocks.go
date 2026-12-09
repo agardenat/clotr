@@ -216,6 +216,7 @@ func (s *Store) fiche(id string, adv *Advisory, finds []Finding) string {
 	if adv.Host {
 		bullet(i18n.R("cve.l.scope"), i18n.R("cve.l.host"))
 	}
+	bullet(i18n.R("cve.l.platforms"), platformLabels(true, adv.Platforms))
 	if f != nil && len(f.Statements) > 0 {
 		fmt.Fprintf(&b, "\n**%s**\n", i18n.R("cve.l.statements"))
 		for _, st := range f.Statements {

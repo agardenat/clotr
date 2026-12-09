@@ -49,7 +49,7 @@ func (s *Store) load(id string) *cached {
 		return nil
 	}
 	var c cached
-	if json.Unmarshal(b, &c) != nil || c.Facts == nil || c.Advisory.CVE != id {
+	if json.Unmarshal(b, &c) != nil || c.Facts == nil || c.Advisory.CVE != id || len(c.Advisory.Platforms) == 0 {
 		return nil
 	}
 	return &c

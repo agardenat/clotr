@@ -79,6 +79,7 @@ type Advisory struct {
 	Summary     string         `json:"summary,omitempty"`
 	Exposure    string         `json:"exposure,omitempty"`
 	Host        bool           `json:"host_component,omitempty"`
+	Platforms   []string       `json:"platforms,omitempty"`
 	Kind        string         `json:"kind"`
 	IOCs        []string       `json:"iocs,omitempty"`
 	Detection   string         `json:"detection"`
@@ -289,11 +290,11 @@ type advisoryTool struct{ s *Store }
 func (advisoryTool) Name() string { return AdvisoryTool }
 
 func (advisoryTool) Description() string {
-	return "Enregistre la fiche d'un sujet de la demande (CVE, avis GHSA, ou compromission sans CVE, désignée par son libellé exact). Quand clotr a interrogé les sources officielles (CVE.org, NVD, CISA KEV, EPSS, GitHub, distributions), il joint lui-même à la fiche les scores, l'exploitation connue, les versions par distribution et les commandes de détection des paquets : rédige le reste à partir de ces seules preuves, sans les recopier ni les contredire. kind : vulnerability pour une faille, compromise pour une compromission de chaîne d'approvisionnement ou un paquet malveillant. summary : en quoi consiste la faille (mécanisme, impact), en deux à quatre phrases. product, affected, fixed : produit et composant, versions touchées (ou malveillantes) et corrigées (ou saines), en résumé. exposure : prérequis d'exploitation (accès réseau, authentification, module ou option activés). host_component : true si le composant est fourni par l'hôte et partagé avec ses conteneurs, comme le noyau. detection : comment vérifier un actif. commands : commandes de détection supplémentaires, une ligne shell chacune, sans effet de bord, pour ce que les commandes de paquet générées par clotr ne couvrent pas (binaire ou bibliothèque hors paquet, paquet applicatif, mesure d'une condition d'exposition) ; elles s'exécutent sur les actifs sans confirmation de l'utilisateur. mitigation : contournement temporaire en attendant le correctif, tel que les éditeurs le publient, ou « aucun contournement publié ». remediation : correctif durable (version ou paquet à déployer par distribution ou écosystème, procédure). iocs : traces d'une exploitation (journaux, fichiers, processus) ou, pour une compromission, indicateurs de compromission (empreintes, fichiers déposés, domaines et IP contactés, persistance). Pas de citation [Exxx] dans les textes : cite les preuves dans evidence ; sans source vérifiée, laisse evidence vide : la fiche est marquée non vérifiée. La fiche est affichée tout de suite à l'utilisateur et transmise à toutes les tâches ; une nouvelle fiche pour le même sujet remplace la précédente."
+	return "Enregistre la fiche d'un sujet de la demande (CVE, avis GHSA, ou compromission sans CVE, désignée par son libellé exact). Quand clotr a interrogé les sources officielles (CVE.org, NVD, CISA KEV, EPSS, GitHub, distributions), il joint lui-même à la fiche les scores, l'exploitation connue, les versions par distribution et les commandes de détection des paquets : rédige le reste à partir de ces seules preuves, sans les recopier ni les contredire. kind : vulnerability pour une faille, compromise pour une compromission de chaîne d'approvisionnement ou un paquet malveillant. summary : en quoi consiste la faille (mécanisme, impact), en deux à quatre phrases. product, affected, fixed : produit et composant, versions touchées (ou malveillantes) et corrigées (ou saines), en résumé. exposure : prérequis d'exploitation (accès réseau, authentification, module ou option activés). host_component : true si le composant est fourni par l'hôte et partagé avec ses conteneurs, comme le noyau. platforms : systèmes d'exploitation sur lesquels le composant touché s'exécute, d'après les produits et versions des sources (windows seul pour .NET Framework, linux seul pour le noyau Linux, les trois pour un interpréteur multiplateforme). detection : comment vérifier un actif. commands : commandes de détection supplémentaires, une ligne shell chacune, sans effet de bord, pour ce que les commandes de paquet générées par clotr ne couvrent pas (binaire ou bibliothèque hors paquet, paquet applicatif, mesure d'une condition d'exposition) ; elles s'exécutent sur les actifs sans confirmation de l'utilisateur. mitigation : contournement temporaire en attendant le correctif, tel que les éditeurs le publient, ou « aucun contournement publié ». remediation : correctif durable (version ou paquet à déployer par distribution ou écosystème, procédure). iocs : traces d'une exploitation (journaux, fichiers, processus) ou, pour une compromission, indicateurs de compromission (empreintes, fichiers déposés, domaines et IP contactés, persistance). Pas de citation [Exxx] dans les textes : cite les preuves dans evidence ; sans source vérifiée, laisse evidence vide : la fiche est marquée non vérifiée. La fiche est affichée tout de suite à l'utilisateur et transmise à toutes les tâches ; une nouvelle fiche pour le même sujet remplace la précédente."
 }
 
 func (advisoryTool) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"cve":{"type":"string","description":"identifiant, ex: CVE-2026-12345"},"kind":{"type":"string","enum":["vulnerability","compromise"]},"summary":{"type":"string","description":"en quoi consiste la faille : mécanisme et impact"},"product":{"type":"string","description":"produit et composant touchés"},"affected":{"type":"string","description":"versions touchées, ex: PHP 8.1 < 8.1.31, 8.2 < 8.2.27"},"fixed":{"type":"string","description":"versions corrigées ou correctif"},"score":{"type":"string","description":"sans sources officielles jointes par clotr seulement : score publié, ex: CVSS 3.1 7.8 HIGH, ou « non publié »"},"exposure":{"type":"string","description":"prérequis d'exploitation (accès réseau, authentification, module ou option activés)"},"host_component":{"type":"boolean","description":"true si le composant est fourni par l'hôte et partagé avec ses conteneurs (noyau, par exemple)"},"detection":{"type":"string","description":"comment vérifier un actif : paquet, binaire, fichier, condition d'exposition"},"commands":{"type":"array","items":{"type":"string"},"description":"commandes de détection supplémentaires, une ligne shell chacune, sans effet de bord"},"mitigation":{"type":"string","description":"contournement temporaire publié par les éditeurs, ou « aucun contournement publié »"},"remediation":{"type":"string","description":"correctif durable : version ou paquet à déployer par distribution ou écosystème, procédure"},"iocs":{"type":"array","items":{"type":"string"},"description":"traces d'exploitation ou indicateurs de compromission, un par entrée"},"evidence":{"type":"array","items":{"type":"string"},"description":"preuves des sources, ex: [\"E004\"]"}},"required":["cve","kind","product","affected","fixed","host_component","detection","remediation"]}`)
+	return json.RawMessage(`{"type":"object","properties":{"cve":{"type":"string","description":"identifiant, ex: CVE-2026-12345"},"kind":{"type":"string","enum":["vulnerability","compromise"]},"summary":{"type":"string","description":"en quoi consiste la faille : mécanisme et impact"},"product":{"type":"string","description":"produit et composant touchés"},"affected":{"type":"string","description":"versions touchées, ex: PHP 8.1 < 8.1.31, 8.2 < 8.2.27"},"fixed":{"type":"string","description":"versions corrigées ou correctif"},"score":{"type":"string","description":"sans sources officielles jointes par clotr seulement : score publié, ex: CVSS 3.1 7.8 HIGH, ou « non publié »"},"exposure":{"type":"string","description":"prérequis d'exploitation (accès réseau, authentification, module ou option activés)"},"host_component":{"type":"boolean","description":"true si le composant est fourni par l'hôte et partagé avec ses conteneurs (noyau, par exemple)"},"platforms":{"type":"array","items":{"type":"string","enum":["linux","windows","macos","other"]},"description":"systèmes d'exploitation sur lesquels le composant touché s'exécute"},"detection":{"type":"string","description":"comment vérifier un actif : paquet, binaire, fichier, condition d'exposition"},"commands":{"type":"array","items":{"type":"string"},"description":"commandes de détection supplémentaires, une ligne shell chacune, sans effet de bord"},"mitigation":{"type":"string","description":"contournement temporaire publié par les éditeurs, ou « aucun contournement publié »"},"remediation":{"type":"string","description":"correctif durable : version ou paquet à déployer par distribution ou écosystème, procédure"},"iocs":{"type":"array","items":{"type":"string"},"description":"traces d'exploitation ou indicateurs de compromission, un par entrée"},"evidence":{"type":"array","items":{"type":"string"},"description":"preuves des sources, ex: [\"E004\"]"}},"required":["cve","kind","product","affected","fixed","host_component","platforms","detection","remediation"]}`)
 }
 
 func (t advisoryTool) Call(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -306,6 +307,7 @@ func (t advisoryTool) Call(ctx context.Context, raw json.RawMessage) (string, er
 		Summary     string           `json:"summary"`
 		Exposure    string           `json:"exposure"`
 		Host        *bool            `json:"host_component"`
+		Platforms   tools.StringList `json:"platforms"`
 		Detection   string           `json:"detection"`
 		Commands    tools.StringList `json:"commands"`
 		Mitigation  string           `json:"mitigation"`
@@ -328,6 +330,10 @@ func (t advisoryTool) Call(ctx context.Context, raw json.RawMessage) (string, er
 	}
 	if a.Host == nil {
 		return "", errors.New("host_component requis : true si le composant est fourni par l'hôte et partagé avec ses conteneurs (noyau, par exemple), false sinon")
+	}
+	platforms, err := checkPlatforms(a.Platforms)
+	if err != nil {
+		return "", err
 	}
 	kind := a.Kind
 	if kind == "" {
@@ -376,7 +382,7 @@ func (t advisoryTool) Call(ctx context.Context, raw json.RawMessage) (string, er
 			iocs = append(iocs, i)
 		}
 	}
-	adv := &Advisory{CVE: id, Kind: kind, Product: oneLine(a.Product), Affected: oneLine(a.Affected), Fixed: oneLine(a.Fixed), Score: oneLine(a.Score), Summary: oneLine(a.Summary), Exposure: oneLine(a.Exposure), Host: *a.Host, Detection: oneLine(a.Detection), Commands: cmds, Mitigation: oneLine(a.Mitigation), Remediation: oneLine(a.Remediation), IOCs: iocs, Evidence: ids}
+	adv := &Advisory{CVE: id, Kind: kind, Product: oneLine(a.Product), Affected: oneLine(a.Affected), Fixed: oneLine(a.Fixed), Score: oneLine(a.Score), Summary: oneLine(a.Summary), Exposure: oneLine(a.Exposure), Host: *a.Host, Platforms: platforms, Detection: oneLine(a.Detection), Commands: cmds, Mitigation: oneLine(a.Mitigation), Remediation: oneLine(a.Remediation), IOCs: iocs, Evidence: ids}
 	if official {
 		adv.Facts = facts
 		adv.Score = MainScore(facts)
@@ -399,6 +405,38 @@ func (t advisoryTool) Call(ctx context.Context, raw json.RawMessage) (string, er
 		t.s.save(adv)
 	}
 	return "fiche enregistrée : affichée à l'utilisateur et transmise aux autres tâches", nil
+}
+
+var Platforms = []string{"linux", "windows", "macos", "other"}
+
+func checkPlatforms(in []string) ([]string, error) {
+	var out []string
+	for _, p := range in {
+		p = strings.ToLower(strings.TrimSpace(p))
+		if !slices.Contains(Platforms, p) {
+			return nil, fmt.Errorf("platforms : %q invalide (linux|windows|macos|other)", p)
+		}
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("platforms requis : systèmes d'exploitation sur lesquels le composant touché s'exécute (linux, windows, macos, other)")
+	}
+	slices.SortFunc(out, func(a, b string) int { return slices.Index(Platforms, a) - slices.Index(Platforms, b) })
+	return out, nil
+}
+
+func platformLabels(report bool, ps []string) string {
+	out := make([]string, 0, len(ps))
+	for _, p := range ps {
+		if report {
+			out = append(out, i18n.R("cve.l.os."+p))
+		} else {
+			out = append(out, i18n.T("cve.f.os."+p))
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 func (s *Store) register(c tools.Caller, adv *Advisory) error {
@@ -445,6 +483,9 @@ func (a *Advisory) line() string {
 	if a.Host {
 		s += " ; composant de l'hôte, partagé avec ses conteneurs"
 	}
+	if len(a.Platforms) > 0 {
+		s += " ; systèmes : " + strings.Join(a.Platforms, ", ")
+	}
 	if len(a.Commands) > 0 {
 		s += " ; commandes de détection : `" + strings.Join(a.Commands, "` ; `") + "`"
 	}
@@ -480,6 +521,7 @@ func (a *Advisory) card() *progress.Card {
 	if a.Host {
 		add(i18n.T("cve.f.scope"), false, i18n.T("cve.f.host"))
 	}
+	add(i18n.T("cve.f.platforms"), false, platformLabels(false, a.Platforms))
 	add(i18n.T("cve.f.iocs"), false, a.IOCs...)
 	add(i18n.T("cve.f.detection"), false, a.Detection)
 	add(i18n.T("cve.f.commands"), true, a.Commands...)

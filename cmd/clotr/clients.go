@@ -11,12 +11,14 @@ import (
 
 	"github.com/agardenat/clotr/internal/config"
 	"github.com/agardenat/clotr/internal/i18n"
+	"github.com/agardenat/clotr/internal/template"
 )
 
 type clientEntry struct {
-	Name     string         `json:"name"`
-	Label    string         `json:"label,omitempty"`
-	Projects []projectEntry `json:"projects"`
+	Name      string         `json:"name"`
+	Label     string         `json:"label,omitempty"`
+	Projects  []projectEntry `json:"projects"`
+	Platforms []string       `json:"platforms,omitempty"`
 }
 
 type projectEntry struct {
@@ -34,17 +36,46 @@ func clientsCmd(o *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return writeClients(c.OutOrStdout(), cfg, o.json)
+			set, err := template.Load(cfg.Templates.Dir)
+			if err != nil {
+				fmt.Fprintln(c.ErrOrStderr(), i18n.T("cli.warning"), err)
+				set = nil
+			}
+			return writeClients(c.OutOrStdout(), cfg, set, o.json)
 		},
 	}
 	cmd.Flags().BoolVar(&o.json, "json", false, i18n.T("cli.flag.json"))
 	return cmd
 }
 
-func clientEntries(cfg *config.Config) []clientEntry {
+func clientPlatforms(cfg *config.Config, set *template.Set, client string) []string {
+	if set == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	for _, in := range cfg.Instances {
+		if in.Client != client || in.Enabled != nil && !*in.Enabled {
+			continue
+		}
+		if t, ok := set.Get(in.Template); ok {
+			for _, p := range t.Platforms {
+				seen[p] = true
+			}
+		}
+	}
+	var out []string
+	for _, p := range template.Platforms {
+		if seen[p] {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func clientEntries(cfg *config.Config, set *template.Set) []clientEntry {
 	out := make([]clientEntry, 0, len(cfg.Clients))
 	for _, cl := range cfg.Clients {
-		e := clientEntry{Name: cl.Name, Label: cl.Label, Projects: []projectEntry{}}
+		e := clientEntry{Name: cl.Name, Label: cl.Label, Projects: []projectEntry{}, Platforms: clientPlatforms(cfg, set, cl.Name)}
 		for _, p := range cl.Projects {
 			e.Projects = append(e.Projects, projectEntry{Name: p.Name, Label: p.Label})
 		}
@@ -53,8 +84,8 @@ func clientEntries(cfg *config.Config) []clientEntry {
 	return out
 }
 
-func writeClients(w io.Writer, cfg *config.Config, asJSON bool) error {
-	entries := clientEntries(cfg)
+func writeClients(w io.Writer, cfg *config.Config, set *template.Set, asJSON bool) error {
+	entries := clientEntries(cfg, set)
 	if asJSON {
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")

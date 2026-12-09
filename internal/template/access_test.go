@@ -831,6 +831,60 @@ tool(name = "run", description = "d", schema = {"type": "object"}, fn = run, acc
 	}
 }
 
+func TestSSHPowerShell(t *testing.T) {
+	tpl := writeTemplate(t, `name: x
+script: x.star
+connectors:
+  ssh: {driver: ssh, user: ops}
+`, `
+def discover(ctx):
+    return {"targets": [{"name": "t", "kind": "hosts", "hosts": [{"name": "win1"}, {"name": "jump"}]}]}
+
+def run(a):
+    if a.get("via"):
+        return ssh.powershell(host = "jump", script = a["script"], prefix = ["ssh", "-o", "BatchMode=yes", "-l", "svc", "win1"]).stdout
+    return ssh.powershell(host = "win1", script = a["script"]).stdout
+
+tool(name = "run", description = "d", schema = {"type": "object"}, fn = run, access = "exec")
+`)
+	in, err := NewInstance("i", tpl, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := in.Discover(context.Background(), "", 0, true); err != nil {
+		t.Fatal(err)
+	}
+	rec := &execSSH{}
+	in.pool = rec
+	if _, offered := toolMap(in)["i_run"]; offered {
+		t.Fatal("outil powershell offert sans niveau exec")
+	}
+	in.SetAccess(access.Exec)
+	if _, err := toolMap(in)["i_run"](`{"script":"Get-HotFix | Select-Object HotFixID"}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.cmds[0]; got != PowerShellEnvelope+"Get-HotFix | Select-Object HotFixID" {
+		t.Fatalf("commande : %q", got)
+	}
+	if _, err := toolMap(in)["i_run"](`{"script":"Get-Service 'it''s'","via":true}`); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := rec.cmds[1], "exec 'ssh' '-o' 'BatchMode=yes' '-l' 'svc' 'win1' "+ssh.Quote(PowerShellEnvelope+"Get-Service 'it''s'")+" </dev/null"; got != want {
+		t.Fatalf("commande : %q, attendu %q", got, want)
+	}
+	var questions []string
+	in.Confirm = func(_ context.Context, q string) (access.Answer, error) {
+		questions = append(questions, q)
+		return access.No, nil
+	}
+	if _, err := toolMap(in)["i_run"](`{"script":"Get-ChildItem C:\\tmp | Remove-Item"}`); err == nil || len(questions) != 1 || !strings.Contains(questions[0], `Get-ChildItem C:\tmp | Remove-Item`) || !strings.Contains(questions[0], "Remove-Item") {
+		t.Fatalf("%v %q", err, questions)
+	}
+	if len(rec.cmds) != 2 {
+		t.Fatalf("commande refusée exécutée : %q", rec.cmds)
+	}
+}
+
 func TestHTTPViaHeadersOnStdin(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("sh requis")

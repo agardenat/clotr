@@ -68,7 +68,7 @@ func preparedStore(t *testing.T, cacheDir string, patch func(string, []byte) []b
 	return s, ev
 }
 
-const narrative = `{"cve":"CVE-2024-6387","kind":"vulnerability","summary":"Condition de course dans le gestionnaire de signal de sshd","product":"OpenSSH sshd","affected":"8.5p1 à 9.7p1","fixed":"9.8p1 et versions corrigées des distributions","exposure":"sshd joignable par le réseau, sans authentification","host_component":false,"detection":"version du paquet openssh","mitigation":"LoginGraceTime 0 [E006]","remediation":"mettre à jour openssh vers la version corrigée de la distribution","evidence":["E001"]}`
+const narrative = `{"cve":"CVE-2024-6387","kind":"vulnerability","summary":"Condition de course dans le gestionnaire de signal de sshd","product":"OpenSSH sshd","affected":"8.5p1 à 9.7p1","fixed":"9.8p1 et versions corrigées des distributions","exposure":"sshd joignable par le réseau, sans authentification","host_component":false,"platforms":["linux"],"detection":"version du paquet openssh","mitigation":"LoginGraceTime 0 [E006]","remediation":"mettre à jour openssh vers la version corrigée de la distribution","evidence":["E001"]}`
 
 func TestPrepareCacheAndChanges(t *testing.T) {
 	prev := now
@@ -105,6 +105,17 @@ func TestPrepareCacheAndChanges(t *testing.T) {
 	b := again.Advisories()[0]
 	if b.Cached != "2026-11-14" || b.Summary != a.Summary || b.Mitigation != "LoginGraceTime 0" || !slices.Equal(b.Commands, a.Commands) || b.Task != "t0" {
 		t.Fatalf("fiche reprise: %+v", b)
+	}
+
+	path := filepath.Join(cache, "CVE-2024-6387.json")
+	if err := os.WriteFile(path, []byte(strings.Replace(string(saved), `"platforms"`, `"former_platforms"`, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if old, _ := preparedStore(t, cache, nil); len(old.Missing()) != 1 {
+		t.Fatalf("fiche sans platforms reprise du cache")
+	}
+	if err := os.WriteFile(path, saved, 0o600); err != nil {
+		t.Fatal(err)
 	}
 
 	changed, _ := preparedStore(t, cache, func(prefix string, body []byte) []byte {

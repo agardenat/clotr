@@ -38,6 +38,8 @@ var kinds = map[string]kind{
 	"ssh_exec":    {true, access.Exec, sshExecTool},
 }
 
+var fileKinds = map[string]bool{"ssh_list": true, "ssh_read": true, "ssh_tail": true, "ssh_grep": true, "ssh_disk": true, "log_stats": true}
+
 type fnTool struct {
 	name, desc string
 	schema     string

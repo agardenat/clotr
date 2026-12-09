@@ -82,6 +82,37 @@ func (in *Instance) remoteExec(ctx context.Context, tool string, t *Target, h *H
 	return in.exec(ctx, pool, tool, t, ep, login, ssh.Exec(append(slices.Clone(prefix), argv...)), "", maxBytes)
 }
 
+const PowerShellEnvelope = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $ProgressPreference = 'SilentlyContinue'; "
+
+func (in *Instance) remotePowerShell(ctx context.Context, tool string, t *Target, h *Host, script string, maxBytes int, prefix ...string) (ssh.Result, error) {
+	if !in.allowed(ctx, access.Exec) {
+		return ssh.Result{}, i18n.E("tpl.access.required", "ssh powershell", access.Exec)
+	}
+	where := h.Name
+	if len(prefix) > 0 {
+		if err := access.CheckArgv(prefix); err != nil {
+			return ssh.Result{}, err
+		}
+		where += " : " + access.Display(prefix)
+	}
+	if err := in.authorizePowerShell(ctx, where, script); err != nil {
+		return ssh.Result{}, err
+	}
+	pool, err := in.sshPool()
+	if err != nil {
+		return ssh.Result{}, err
+	}
+	ep, login, err := in.sshEndpoint(ctx, t, h)
+	if err != nil {
+		return ssh.Result{}, err
+	}
+	cmd := PowerShellEnvelope + script
+	if len(prefix) > 0 {
+		cmd = ssh.Exec(append(slices.Clone(prefix), cmd))
+	}
+	return in.exec(ctx, pool, tool, t, ep, login, cmd, "", maxBytes)
+}
+
 func (in *Instance) exec(ctx context.Context, pool sshExecutor, tool string, t *Target, ep ssh.Endpoint, login *sshLogin, cmd, stdin string, maxBytes int) (ssh.Result, error) {
 	start := time.Now()
 	res, err := pool.ExecInput(ctx, ep, cmd, stdin, maxBytes)
@@ -116,16 +147,17 @@ func format(res ssh.Result, okExits ...int) (string, error) {
 
 func (in *Instance) sshModule() *starlarkstruct.Module {
 	fns := map[string]func(*starlark.Thread, *starlark.Builtin, starlark.Tuple, []starlark.Tuple) (starlark.Value, error){
-		"list":      in.sshList,
-		"read":      in.sshRead,
-		"tail":      in.sshTail,
-		"grep":      in.sshGrep,
-		"disk":      in.sshDisk,
-		"stat_tail": in.sshStatTail,
-		"recent":    in.sshRecent,
-		"format":    sshFormat,
-		"allowed":   in.sshAllowed,
-		"exec":      in.sshExec,
+		"list":       in.sshList,
+		"read":       in.sshRead,
+		"tail":       in.sshTail,
+		"grep":       in.sshGrep,
+		"disk":       in.sshDisk,
+		"stat_tail":  in.sshStatTail,
+		"recent":     in.sshRecent,
+		"format":     sshFormat,
+		"allowed":    in.sshAllowed,
+		"exec":       in.sshExec,
+		"powershell": in.sshPowerShell,
 	}
 	m := starlark.StringDict{}
 	for n, f := range fns {
@@ -165,6 +197,9 @@ func resultValue(res ssh.Result, host string) (starlark.Value, error) {
 
 func (in *Instance) checkPath(p string) (string, error) {
 	if in.rules == nil {
+		if in.sshName != "" {
+			return "", i18n.E("tpl.ssh.no_paths", in.T.Name)
+		}
 		return "", i18n.E("tpl.ssh.no_connector", in.T.Name)
 	}
 	return in.rules.Check(p)
@@ -392,6 +427,27 @@ func (in *Instance) sshExec(thread *starlark.Thread, b *starlark.Builtin, args s
 		return nil, err
 	}
 	res, err := in.remoteExec(threadCtx(thread), threadTool(thread), t, h, argv, maxRead, prefix...)
+	if err != nil {
+		return nil, err
+	}
+	return resultValue(res, h.Name)
+}
+
+func (in *Instance) sshPowerShell(thread *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	var host, script, target string
+	var prefixL *starlark.List
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "host", &host, "script", &script, "target?", &target, "prefix?", &prefixL); err != nil {
+		return nil, err
+	}
+	prefix, err := stringList("prefix", prefixL)
+	if err != nil {
+		return nil, err
+	}
+	t, h, err := in.sshPrepare(thread, target, host)
+	if err != nil {
+		return nil, err
+	}
+	res, err := in.remotePowerShell(threadCtx(thread), threadTool(thread), t, h, script, maxRead, prefix...)
 	if err != nil {
 		return nil, err
 	}

@@ -242,9 +242,11 @@ func NewInstance(name string, t *Template, given map[string]any) (*Instance, err
 		if err != nil {
 			return nil, fmt.Errorf("instance %s: %w", name, err)
 		}
-		in.rules, err = ssh.CompileRules(paths)
-		if err != nil {
-			return nil, fmt.Errorf("instance %s: %w", name, err)
+		if len(paths.Allow) > 0 || len(paths.Deny) > 0 {
+			in.rules, err = ssh.CompileRules(paths)
+			if err != nil {
+				return nil, fmt.Errorf("instance %s: %w", name, err)
+			}
 		}
 		in.sudo, err = in.conns[in.sshName].bool("sudo", false)
 		if err != nil {
