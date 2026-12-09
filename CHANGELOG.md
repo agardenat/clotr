@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.103.0] - 2026-12-09
+- Ajout : `clotr export --mode <mode>`, type de document transmis au template (`document` par défaut, ou un mode de run comme `upgrade`, `change`, `incident`, `cve`, `minutes`) ; type inconnu refusé.
+
 ## [0.102.0] - 2026-12-08
 - Ajout : `--suivi` attend Entrée une fois les sources prêtes avant de démarrer la capture (relevé de départ refait au démarrage, Ctrl-C abandonne la capture et conclut sur la préparation) ; démarrage immédiat sans terminal.
 

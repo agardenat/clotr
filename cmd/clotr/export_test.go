@@ -265,3 +265,50 @@ func TestExportReportAddsClientRecap(t *testing.T) {
 		t.Fatalf("document client : %q", got)
 	}
 }
+
+const modeDoc = `
+def render(doc):
+    body = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>%s</w:t></w:r></w:p></w:body></w:document>' % xml.escape(doc.mode)
+    return zip.write({"[Content_Types].xml": "<Types/>", "word/document.xml": body})
+`
+
+func TestCmdExportMode(t *testing.T) {
+	dir := t.TempDir()
+	tpl := filepath.Join(dir, "templates")
+	if err := os.MkdirAll(tpl, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		filepath.Join(tpl, "doc.yaml"):    "name: doc\nkind: document\nscript: doc.star\n",
+		filepath.Join(tpl, "doc.star"):    modeDoc,
+		filepath.Join(dir, "config.yaml"): "providers:\n  - {name: p, base_url: http://x}\ntemplates:\n  dir: " + tpl + "\nreport_export:\n  template: doc\n",
+		filepath.Join(dir, "plan.md"):     "# Plan\n\ntexte\n",
+	}
+	for p, c := range files {
+		if err := os.WriteFile(p, []byte(c), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct{ mode, want string }{{"", "document"}, {"upgrade", "upgrade"}} {
+		out := filepath.Join(dir, "plan-"+c.want+".docx")
+		o := &options{config: filepath.Join(dir, "config.yaml"), output: out, exportMode: c.mode}
+		if err := cmdExport(t.Context(), o, filepath.Join(dir, "plan.md")); err != nil {
+			t.Fatalf("%s: %v", c.want, err)
+		}
+		data, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := export.Read("docx", data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.TrimSpace(doc.Text) != c.want {
+			t.Fatalf("mode %q : %q", c.mode, doc.Text)
+		}
+	}
+	o := &options{config: filepath.Join(dir, "config.yaml"), output: filepath.Join(dir, "x.docx"), exportMode: "inconnu"}
+	if err := cmdExport(t.Context(), o, filepath.Join(dir, "plan.md")); err == nil || !strings.Contains(err.Error(), "inconnu") {
+		t.Fatalf("mode inconnu accepté : %v", err)
+	}
+}

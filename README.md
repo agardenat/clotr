@@ -85,7 +85,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 | `clotr sessions` | liste des sessions |
 | `clotr sessions commands [--all]` | commandes soumises à l'utilisateur dans les audits, rejouées avec l'analyse de lecture seule et les templates actuels |
 | `clotr session <nom\|last>` | rapport d'un tour, `--evidence`, `--synthesize`, `--export` |
-| `clotr export <fichier.md\|->` | Markdown vers `.docx` ou `.pdf` |
+| `clotr export <fichier.md\|->` | Markdown vers `.docx` ou `.pdf`, `--mode` pour le type de document (libellé et couverture du template) |
 | `clotr sync` | exécution des templates de démarrage |
 | `clotr secrets test <ref>` | lecture d'une référence de secret, longueur et compte déduit, jamais la valeur |
 | `clotr clients [--json]` | clients de la configuration avec leurs projets et libellés |

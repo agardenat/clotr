@@ -337,6 +337,10 @@ func cmdExport(ctx context.Context, o *options, src string) error {
 	if o.exportFmt == "" {
 		return i18n.E("cli.err.export_target", o.output, strings.Join(config.ExportFormats, "|"))
 	}
+	mode := cmp.Or(o.exportMode, report.ModeDocument)
+	if mode != report.ModeDocument && !slices.Contains(report.Modes, mode) {
+		return i18n.E("cli.err.export_mode", mode, strings.Join(append([]string{report.ModeDocument}, report.Modes...), "|"))
+	}
 	cfg, err := loadConfig(o)
 	if err != nil {
 		return err
@@ -351,7 +355,7 @@ func cmdExport(ctx context.Context, o *options, src string) error {
 			Images:   reportImages(text, dir, true),
 			Markdown: text,
 			Title:    exportTitle(text, name),
-			Mode:     report.ModeDocument,
+			Mode:     mode,
 			Language: reportLanguage(o.langFlag, text),
 			Date:     time.Now().Format("2006-01-02"),
 		},
