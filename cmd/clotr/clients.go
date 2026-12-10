@@ -57,7 +57,11 @@ func clientPlatforms(cfg *config.Config, set *template.Set, client string) []str
 		if in.Client != client || in.Enabled != nil && !*in.Enabled {
 			continue
 		}
-		if t, ok := set.Get(in.Template); ok {
+		if len(in.Platforms) > 0 {
+			for _, p := range in.Platforms {
+				seen[p] = true
+			}
+		} else if t, ok := set.Get(in.Template); ok {
 			for _, p := range t.Platforms {
 				seen[p] = true
 			}

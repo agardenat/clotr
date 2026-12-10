@@ -62,6 +62,7 @@ var configMsgs = map[string]msg{
 	"config.instance_dup":            {"instances[%d].name: %q is duplicated", "instances[%d].name : %q dupliqué"},
 	"config.instance_describes":      {"instance %s: describes %q: expected <instance>[/<target>] naming another configured instance", "instance %s : describes %q : <instance>[/<cible>] attendu, d'une autre instance configurée"},
 	"config.instance_template":       {"instances[%d].template: required", "instances[%d].template : requis"},
+	"config.instance_platform":       {"instance %s: platforms: %q invalid (%s)", "instance %s : platforms : %q invalide (%s)"},
 	"config.startup_name":            {"startup[%d].name: %q is invalid ([a-z][a-z0-9-]*)", "startup[%d].name : %q invalide ([a-z][a-z0-9-]*)"},
 	"config.startup_dup":             {"startup[%d].name: %q is duplicated", "startup[%d].name : %q dupliqué"},
 	"config.startup_template":        {"startup[%d].template: required", "startup[%d].template : requis"},

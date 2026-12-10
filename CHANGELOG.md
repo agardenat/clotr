@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.108.0] - 2026-12-10
+- Ajout : `platforms` d'une instance (linux, windows, macos, other), prioritaire sur celui du template dans `clotr clients --json` ; autorisé dans la surcharge `local/`.
+- Modification : `cve_report` d'un actif vulnerable ou compromised après la mesure des prérequis d'exploitation ; `unmeasured` réservé à une mesure impossible ; rappel aligné.
+- Modification : fiche CVE, `detection` nomme le service ou processus qui héberge le point d'entrée et `commands` lit son état.
+
 ## [0.107.0] - 2026-12-10
 - Modification : fiche CVE, faits tirés des seules preuves, méthode de mesure (`detection`, `commands`) tirée de la connaissance technique du point d'entrée, sans l'attribuer à une source.
 - Correction : verdict CVE, icône des vulnérables selon l'exposition la plus grave (🟠 si tous à exposition limitée) au lieu de 🚨 fixe.

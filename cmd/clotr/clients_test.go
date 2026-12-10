@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -76,5 +77,26 @@ func TestClientPlatforms(t *testing.T) {
 	write("bad.yaml", "name: bad\nplatforms: [solaris]\ntargets: [{name: a, kind: hosts}]\n")
 	if s, err := template.Load(dir); err == nil && len(s.Warnings) == 0 {
 		t.Fatal("plateforme inconnue acceptée")
+	}
+}
+
+func TestClientPlatformsInstanceOverride(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "k.yaml"), []byte("name: k\nplatforms: [linux, windows]\ntargets: [{name: a, kind: hosts}]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	set, err := template.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{Instances: []config.Instance{
+		{Name: "k1", Template: "k", Client: "acme", Platforms: config.StringList{"linux"}},
+		{Name: "k2", Template: "k", Client: "beta"},
+	}}
+	if got := clientPlatforms(cfg, set, "acme"); !slices.Equal(got, []string{"linux"}) {
+		t.Fatalf("surcharge ignorée : %v", got)
+	}
+	if got := clientPlatforms(cfg, set, "beta"); !slices.Equal(got, []string{"linux", "windows"}) {
+		t.Fatalf("plateformes du template : %v", got)
 	}
 }

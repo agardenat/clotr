@@ -176,11 +176,14 @@ type Instance struct {
 	Commands  access.Rules   `yaml:"commands"`
 	Shell     *Shell         `yaml:"shell"`
 	Describes StringList     `yaml:"describes"`
+	Platforms StringList     `yaml:"platforms"`
 	Client    string         `yaml:"-"`
 	Project   string         `yaml:"-"`
 }
 
 type StringList []string
+
+var PlatformNames = []string{"linux", "windows", "macos", "other"}
 
 func (l *StringList) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind == yaml.ScalarNode {
@@ -1098,6 +1101,11 @@ func (c *Config) validate() error {
 		instNames[in.Name] = true
 		if in.Template == "" {
 			fail(i18n.T("config.instance_template", i))
+		}
+		for _, p := range in.Platforms {
+			if !slices.Contains(PlatformNames, p) {
+				fail(i18n.T("config.instance_platform", in.Name, p, strings.Join(PlatformNames, "|")))
+			}
 		}
 	}
 	for _, in := range c.Instances {

@@ -51,7 +51,7 @@ var (
 	overlayConfig   = []string{"language", "ui_language", "params", "instances", "mcp", "secrets", "providers"}
 	overlayClient   = []string{"name", "label", "aliases", "context", "vars", "params", "cve_sources", "instances", "projects"}
 	overlayProject  = []string{"name", "label", "aliases", "context", "vars", "params", "instances"}
-	overlayInstance = []string{"name", "template", "enabled", "params", "describes", "shell"}
+	overlayInstance = []string{"name", "template", "enabled", "params", "describes", "shell", "platforms"}
 	overlayShell    = []string{"auth"}
 	overlayAuth     = []string{"user", "user_env", "user_vault", "password_env", "password_vault"}
 	overlaySecret   = []string{"name", "template", "enabled", "params"}

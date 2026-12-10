@@ -349,3 +349,14 @@ func TestSecretSources(t *testing.T) {
 		}
 	}
 }
+
+func TestInstancePlatforms(t *testing.T) {
+	base := "providers:\n  - {name: p, base_url: http://x}\ninstances:\n"
+	c, err := Parse([]byte(base + "  - {name: k8s-a, template: cluster, platforms: [linux]}\n"))
+	if err != nil || len(c.Instances[0].Platforms) != 1 || c.Instances[0].Platforms[0] != "linux" {
+		t.Fatalf("platforms : %v %v", c, err)
+	}
+	if _, err := Parse([]byte(base + "  - {name: k8s-a, template: cluster, platforms: [solaris]}\n")); err == nil || !strings.Contains(err.Error(), "platforms") {
+		t.Fatalf("plateforme inconnue acceptée : %v", err)
+	}
+}
