@@ -261,7 +261,7 @@ func TestBlocksCompact(t *testing.T) {
 	unk := blocks[BlockKey("CVE-2026-0010", BlockUnknown)]
 	neg := blocks[BlockKey("CVE-2026-0010", BlockNegatives)]
 	for want, in := range map[string]string{
-		"🚨 1 vulnerable · ❓ 1 undetermined · ✅ 51 clean (53 assets)": verdict,
+		"🟠 1 vulnerable · ❓ 1 undetermined · ✅ 51 clean (53 assets)": verdict,
 		"1 limited exposure": verdict,
 		"**🟠 k8s/prod/ns0/legacy/php** (workload)\n\n- **Found**: php 8.1.2\n- **Exposure**: **limited**: php-fpm non publié\n- **Deciding test**: `rpm -qa | grep php` [E001]": pos,
 		"**❓ vm/web2** (host)\n\n- **What is missing**: accès refusé": unk,
@@ -489,5 +489,19 @@ func TestWindowsKBMatch(t *testing.T) {
 	f := &sources.Facts{Fixes: []sources.Fix{kb}, Sources: []sources.Source{{Name: sources.MSRCKB, State: sources.StateOK, Evidence: "E011"}}}
 	if got := fixFor(f, Finding{OS: "windows server 2019 10.0.17763.9487"}); got != "4.8.4813.0 (KB5137281)" {
 		t.Fatalf("fixFor %q", got)
+	}
+}
+
+func TestVerdictWorstExposure(t *testing.T) {
+	v := func(e string) Finding { return Finding{Status: Vulnerable, Exposure: e} }
+	for want, finds := range map[string][]Finding{
+		"🟠 2": {v(Limited), v(Neutralized)},
+		"🟡 1": {v(Neutralized), {Status: Clean}},
+		"🚨 2": {v(Limited), v(Exposed)},
+		"🚨 0": {{Status: Clean}},
+	} {
+		if got := verdict(finds); !strings.HasPrefix(got, want+" ") {
+			t.Errorf("verdict %v = %q, attendu le préfixe %q", finds, got, want)
+		}
 	}
 }

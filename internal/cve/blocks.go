@@ -624,17 +624,25 @@ func command(tool, args string) string {
 func verdict(finds []Finding) string {
 	counts := map[string]int{}
 	exp := map[string]int{}
-	for _, f := range finds {
+	worst := -1
+	for i, f := range finds {
 		counts[f.Status]++
 		if f.Status == Vulnerable || f.Status == Compromised {
 			exp[f.Exposure]++
 		}
+		if f.Status == Vulnerable && (worst < 0 || exposureRank(f.Exposure) < exposureRank(finds[worst].Exposure)) {
+			worst = i
+		}
+	}
+	icon := Icon(Vulnerable)
+	if worst >= 0 {
+		icon = finds[worst].Icon()
 	}
 	var b strings.Builder
 	if counts[Compromised] > 0 {
 		fmt.Fprintf(&b, "☠️ %d %s · ", counts[Compromised], i18n.R("cve.st.compromised"))
 	}
-	fmt.Fprintf(&b, "🚨 %d %s · ❓ %d %s · ✅ %d %s (%d %s)", counts[Vulnerable], i18n.R("cve.st.vulnerable"), counts[Unknown], i18n.R("cve.st.unknown"), counts[Clean], i18n.R("cve.st.clean"), len(finds), i18n.R("cve.assets"))
+	fmt.Fprintf(&b, "%s %d %s · ❓ %d %s · ✅ %d %s (%d %s)", icon, counts[Vulnerable], i18n.R("cve.st.vulnerable"), counts[Unknown], i18n.R("cve.st.unknown"), counts[Clean], i18n.R("cve.st.clean"), len(finds), i18n.R("cve.assets"))
 	if pos := counts[Vulnerable] + counts[Compromised]; pos > 0 {
 		var parts []string
 		exp[Unmeasured] += exp[""]

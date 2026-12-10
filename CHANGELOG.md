@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.107.0] - 2026-12-10
+- Modification : fiche CVE, faits tirés des seules preuves, méthode de mesure (`detection`, `commands`) tirée de la connaissance technique du point d'entrée, sans l'attribuer à une source.
+- Correction : verdict CVE, icône des vulnérables selon l'exposition la plus grave (🟠 si tous à exposition limitée) au lieu de 🚨 fixe.
+
 ## [0.106.0] - 2026-12-10
 - Ajout : source CVE Microsoft MSRC pour les CVE dont Microsoft est la CNA : FAQ (conditions d'exploitation) en analyses de l'éditeur, contournements, KB et build corrigé par version de Windows dans le tableau des distributions.
 - Ajout : références de l'enregistrement CVE (CNA et ADP) jointes aux faits et listées dans la fiche.
