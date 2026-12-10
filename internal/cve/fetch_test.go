@@ -56,6 +56,9 @@ func fixtureClient(t *testing.T, cacheDir string, patch func(prefix string, body
 		t.Fatalf("URL inattendue %s", url)
 		return 0, nil, nil
 	}
+	c.GetPage = func(_ context.Context, url string) (int, []byte, error) {
+		return http.StatusOK, []byte(`<html><body><nav>menu</nav><h1>Analyse</h1><p>Indicateur : /tmp/.x depuis ` + url + `</p><script>evil()</script></body></html>`), nil
+	}
 	return c
 }
 
@@ -157,6 +160,20 @@ func TestForceAndDistroSubset(t *testing.T) {
 	if len(forced.Missing()) != 1 || forced.NeedsWeb() {
 		t.Fatalf("--force : fiche reprise du cache %v", forced.Missing())
 	}
+	if brief := forced.Brief(); !strings.Contains(brief, "Analyses citées par les références, lues par clotr") || !strings.Contains(brief, "- https://access.redhat.com/errata/RHSA-2024:4312 (") {
+		t.Fatalf("pages absentes du brief:\n%s", brief)
+	}
+	if forced.pages["CVE-2024-6387"][0].State != sources.StateOK {
+		t.Fatalf("page: %+v", forced.pages["CVE-2024-6387"][0])
+	}
+	cached := New([]string{"CVE-2024-6387"}, memory.NewStore(), evidence.Open(t.TempDir(), 1), audit.Nop())
+	cached.CacheDir = cache
+	cached.Sources = fixtureClient(t, cache, nil)
+	cached.Sources.GetPage = func(context.Context, string) (int, []byte, error) {
+		t.Fatal("page lue pour une fiche reprise du cache")
+		return 0, nil, nil
+	}
+	cached.Prepare(context.Background())
 
 	subset := New([]string{"CVE-2024-6387"}, memory.NewStore(), evidence.Open(t.TempDir(), 1), audit.Nop())
 	subset.CacheDir = cache

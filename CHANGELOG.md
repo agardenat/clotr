@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.110.0] - 2026-12-10
+- Ajout : fiche CVE, pages citées par les références de l'enregistrement CVE et par les notes CISA KEV lues par clotr (texte extrait du HTML, preuve par page), seulement quand la fiche est rédigée ; sources dont clotr interroge déjà l'API exclues.
+- Modification : `iocs` tirés aussi de ces analyses, chacun suivi de l'URL de la source qui le publie.
+- Ajout : notes CISA KEV reprises en références de la fiche (BOD, Forensics Triage Requirements).
+- Correction : référence sans nom affichée une seule fois, suivie de la preuve de sa page lue.
+
 ## [0.109.0] - 2026-12-10
 - Ajout : fiche CVE, `ioc_commands` : commandes de lecture qui cherchent les indicateurs publiés (`iocs`), refusées sans indicateur, soumises à l'analyse de lecture seule.
 - Ajout : `cve_report`, recherche des indicateurs de la fiche sur chaque actif vulnerable : `traces` (`none_found`, `suspected`, `not_searchable` ; `no_indicator` posé par clotr sans indicateur publié), `traces_detail`, `traces_evidence`.

@@ -34,6 +34,8 @@ const (
 	StateError  = "error"
 
 	ToolName = "cve_source"
+
+	KEVSource = "CISA KEV"
 )
 
 var (
@@ -41,6 +43,7 @@ var (
 	order   = []string{CVEOrg, NVD, KEV, EPSS, GitHub, RedHat, Ubuntu, Debian}
 	cveRe   = regexp.MustCompile(`^CVE-\d{4}-\d{4,}$`)
 	ghsaRe  = regexp.MustCompile(`^GHSA(-[0-9a-z]{4}){3}$`)
+	urlRe   = regexp.MustCompile(`https?://[^\s;<>"]+`)
 )
 
 var urls = map[string]string{
@@ -66,6 +69,7 @@ type Getter func(ctx context.Context, url string) (int, []byte, error)
 
 type Client struct {
 	Get      Getter
+	GetPage  Getter
 	Distros  []string
 	CacheDir string
 	KEVTTL   time.Duration
@@ -77,17 +81,18 @@ func New(distros []string, cacheDir string) *Client {
 	if len(distros) == 0 {
 		distros = Distros
 	}
-	return &Client{Get: httpGet(&http.Client{Timeout: 45 * time.Second}), Distros: distros, CacheDir: cacheDir, KEVTTL: 6 * time.Hour, Now: time.Now, Retries: []time.Duration{2 * time.Second, 6 * time.Second}}
+	hc := &http.Client{Timeout: 45 * time.Second}
+	return &Client{Get: httpGet(hc, "application/json"), GetPage: httpGet(hc, "text/html, text/plain;q=0.9, */*;q=0.5"), Distros: distros, CacheDir: cacheDir, KEVTTL: 6 * time.Hour, Now: time.Now, Retries: []time.Duration{2 * time.Second, 6 * time.Second}}
 }
 
-func httpGet(c *http.Client) Getter {
+func httpGet(c *http.Client, accept string) Getter {
 	return func(ctx context.Context, url string) (int, []byte, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {
 			return 0, nil, err
 		}
 		req.Header.Set("User-Agent", httpx.UserAgent)
-		req.Header.Set("Accept", "application/json")
+		req.Header.Set("Accept", accept)
 		resp, err := c.Do(req)
 		if err != nil {
 			return 0, nil, err
@@ -238,6 +243,7 @@ type kevEntry struct {
 	DueDate    string `json:"dueDate"`
 	Action     string `json:"requiredAction"`
 	Ransomware string `json:"knownRansomwareCampaignUse"`
+	Notes      string `json:"notes"`
 }
 
 func (c *Client) kevPath() string {
@@ -299,6 +305,9 @@ func (c *Client) collectKEV(ctx context.Context, cve string, f *Facts, record Re
 	for _, v := range feed.Vulns {
 		if v.CVE == cve {
 			part.KEV = &KEVEntry{DateAdded: v.DateAdded, DueDate: v.DueDate, Action: oneLine(v.Action), Ransomware: v.Ransomware, Name: oneLine(v.Name)}
+			for _, u := range urlRe.FindAllString(v.Notes, -1) {
+				part.References = append(part.References, Ref{URL: strings.TrimRight(u, ".,;)"), Source: KEVSource})
+			}
 			b, _ := json.MarshalIndent(v, "", "  ")
 			out = fmt.Sprintf("catalogVersion %s, %d entrées : entrée de %s\n%s", feed.Version, feed.Count, cve, b)
 			break

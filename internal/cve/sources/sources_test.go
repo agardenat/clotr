@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -259,6 +260,15 @@ func TestKEVCache(t *testing.T) {
 	if f.KEV == nil || f.KEV.DateAdded != "2026-11-13" {
 		t.Fatalf("entrée KEV %+v", f.KEV)
 	}
+	var kevRefs []string
+	for _, r := range f.References {
+		if r.Source == KEVSource {
+			kevRefs = append(kevRefs, r.URL)
+		}
+	}
+	if !slices.Contains(kevRefs, "https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk") || !slices.Contains(kevRefs, "https://forums.unrealircd.org/viewtopic.php?t=9487") {
+		t.Fatalf("notes KEV non reprises en références: %v", kevRefs)
+	}
 	c.Now = func() time.Time { return time.Now().Add(7 * time.Hour) }
 	calls = nil
 	c.Get = fixtures(t, &calls, map[string]int{"cisa.gov": 503})
@@ -320,5 +330,69 @@ func TestCollectMSRC(t *testing.T) {
 	client(t, &calls2, nil).Collect(context.Background(), "CVE-2024-6387", recorder(&n))
 	if slices.ContainsFunc(calls2, func(u string) bool { return strings.Contains(u, "msrc") }) {
 		t.Fatalf("MSRC interrogé pour une CVE hors CNA Microsoft : %v", calls2)
+	}
+}
+
+func TestPageText(t *testing.T) {
+	got := PageText([]byte(`<html><head><style>x{}</style><title>T</title></head><body><nav><a>Accueil</a></nav><h1>Analyse NemesIIS</h1><p>Requêtes   vers <code>/x.aspx</code> puis<br>fichier déposé</p><pre>grep -r "evil" C:\inetpub\logs
+  w3wp.exe</pre><table><tr><td>sha256</td><td>ab12</td></tr></table><script>alert(1)</script><footer>©</footer></body></html>`))
+	for _, want := range []string{"Analyse NemesIIS", "Requêtes vers /x.aspx puis\nfichier déposé", "grep -r \"evil\" C:\\inetpub\\logs\n  w3wp.exe", "sha256 | ab12"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("%q absent de\n%s", want, got)
+		}
+	}
+	for _, bad := range []string{"alert", "Accueil", "x{}", "©"} {
+		if strings.Contains(got, bad) {
+			t.Fatalf("%q conservé dans\n%s", bad, got)
+		}
+	}
+}
+
+func TestReadPages(t *testing.T) {
+	f := &Facts{References: []Ref{
+		{URL: "https://msrc.microsoft.com/update-guide/vulnerability/CVE-1", Source: "CNA"},
+		{URL: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve=CVE-1", Source: "ADP"},
+		{URL: "https://blog.example/analyse", Source: "CVE Program Container"},
+		{URL: "https://blog.example/analyse", Source: "ADP"},
+		{URL: "https://down.example/x", Source: "ADP"},
+		{URL: "https://pdf.example/x.pdf", Source: "ADP"},
+		{URL: "https://empty.example/", Source: "ADP"},
+		{URL: "ftp://old.example/x", Source: "ADP"},
+	}}
+	c := New(nil, t.TempDir())
+	c.Retries = []time.Duration{time.Millisecond}
+	var mu sync.Mutex
+	var calls []string
+	c.GetPage = func(_ context.Context, url string) (int, []byte, error) {
+		mu.Lock()
+		calls = append(calls, url)
+		mu.Unlock()
+		switch {
+		case strings.Contains(url, "down."):
+			return 503, nil, nil
+		case strings.Contains(url, "pdf."):
+			return 200, []byte("%PDF-1.7\x00\x01"), nil
+		case strings.Contains(url, "empty."):
+			return 200, []byte("<html><body><script>x()</script></body></html>"), nil
+		}
+		return 200, []byte("<p>IOC : /tmp/.x</p>"), nil
+	}
+	var bodies []string
+	n := 0
+	pages := c.ReadPages(context.Background(), f, func(source, url, body string, err error) string {
+		n++
+		bodies = append(bodies, body)
+		if source != PageSource {
+			t.Fatalf("source %s", source)
+		}
+		return fmt.Sprintf("E%03d", n)
+	})
+	got := strs(pages, func(p Page) string { return p.URL + " " + p.State + " " + p.Evidence })
+	want := []string{"https://blog.example/analyse ok E001", "https://down.example/x error E002", "https://pdf.example/x.pdf error E003", "https://empty.example/ empty E004"}
+	if !slices.Equal(got, want) || bodies[0] != "IOC : /tmp/.x" || !strings.Contains(pages[2].Error, "non textuel") || pages[1].Error != "HTTP 503" {
+		t.Fatalf("pages: %v %+v %q", got, pages, bodies)
+	}
+	if slices.ContainsFunc(calls, func(u string) bool { return strings.Contains(u, "msrc.") || strings.Contains(u, "known-exploited") || strings.HasPrefix(u, "ftp") }) {
+		t.Fatalf("source structurée ou URL non web lue: %v", calls)
 	}
 }

@@ -129,6 +129,7 @@ type Store struct {
 	Force      bool
 	facts      map[string]*sources.Facts
 	prior      map[string]*cached
+	pages      map[string][]sources.Page
 	mem        *memory.Store
 	ev         *evidence.Store
 	audit      *audit.Logger
@@ -173,7 +174,7 @@ type news struct {
 }
 
 func New(ids []string, mem *memory.Store, ev *evidence.Store, log *audit.Logger) *Store {
-	return &Store{Events: progress.Nop{}, IDs: ids, mem: mem, ev: ev, audit: log, seen: map[string]int{}, mark: map[string]int{}, facts: map[string]*sources.Facts{}, prior: map[string]*cached{}}
+	return &Store{Events: progress.Nop{}, IDs: ids, mem: mem, ev: ev, audit: log, seen: map[string]int{}, mark: map[string]int{}, facts: map[string]*sources.Facts{}, prior: map[string]*cached{}, pages: map[string][]sources.Page{}}
 }
 
 func (s *Store) Restore(advisories []Advisory, findings []Finding) {
@@ -813,7 +814,7 @@ const MeasureFiche = "les faits (composant, versions, point d'entrée, condition
 
 const ExposureFiche = "prérequis d'exploitation, en commençant par le point d'entrée que décrivent l'éditeur ou la CNA (service, rôle, module ou configuration qui reçoit l'attaque, d'après leurs analyses et FAQ), puis accès réseau et authentification ; jamais le seul nom du composant touché ni un « accès réseau » sans point d'entrée"
 
-const TracesFiche = "iocs : les indicateurs de compromission et traces d'exploitation que publient les sources (empreintes, chemins de fichiers déposés, motifs de requêtes ou de journaux, domaines et IP contactés, persistance), tels qu'elles les donnent ; vide si aucune n'en publie, sans en déduire du mécanisme de la faille ; ioc_commands : commandes de lecture, une ligne chacune, qui cherchent ces indicateurs sur un actif (motifs dans les journaux du point d'entrée, présence et empreinte des fichiers, tâches planifiées, services et comptes ajoutés) ; leur méthode vient de ta connaissance technique du composant (emplacement de ses journaux, rotation comprise) et n'est jamais attribuée à une source ; vide sans indicateur"
+const TracesFiche = "iocs : les indicateurs de compromission et traces d'exploitation que publient les sources, y compris les analyses citées par les références de l'enregistrement que clotr a lues (empreintes, chemins de fichiers déposés, motifs de requêtes ou de journaux, domaines et IP contactés, persistance, méthode de vérification publiée), tels qu'elles les donnent, chacun suivi de l'URL de la source qui le publie ; vide si aucune n'en publie, sans en déduire du mécanisme de la faille ; ioc_commands : commandes de lecture, une ligne chacune, qui cherchent ces indicateurs sur un actif (motifs dans les journaux du point d'entrée, présence et empreinte des fichiers, tâches planifiées, services et comptes ajoutés) ; leur méthode vient de ta connaissance technique du composant (emplacement de ses journaux, rotation comprise) et n'est jamais attribuée à une source ; vide sans indicateur"
 
 const tracesRule = "none_found si les indicateurs de la fiche ont été cherchés sans résultat, en précisant la période couverte par les journaux examinés ; not_searchable si la recherche est impossible (journaux absents ou purgés, accès refusé), avec la raison ; suspected si un élément correspond à un indicateur sans le confirmer (requête vers le point d'entrée sans preuve de son succès, fichier au chemin attendu dont l'empreinte n'est pas vérifiable), avec ce qui manque pour trancher ; un indicateur confirmé fait passer l'actif en compromised"
 

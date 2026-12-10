@@ -155,7 +155,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 - Suivi : sources déclarées par `watch_source`, capture lancée sur Entrée une fois les sources prêtes (immédiate sans terminal), capture sans modèle, modèle `watch`.
 - Relevés système : sondes `system`, `cpu`, `memory`, `disk`, `network`, `connections`, attribution de l'iowait.
 - Compte rendu de réunion : court, par sujet, suivi des actions (responsable, échéance), modèle `minutes`.
-- CVE : fiches depuis les sources officielles (CVE.org, NVD, CISA KEV, EPSS, GitHub, distributions, Microsoft MSRC pour les CVE de CNA Microsoft), cache des fiches (établi aussi par `clotr cve` sur les distributions de tous les clients), `cve_report` par actif, récapitulatif des positifs (.md, et document client au format de `--export`).
+- CVE : fiches depuis les sources officielles (CVE.org, NVD, CISA KEV, EPSS, GitHub, distributions, Microsoft MSRC pour les CVE de CNA Microsoft) et analyses citées par leurs références, lues pour les indicateurs de compromission, cache des fiches (établi aussi par `clotr cve` sur les distributions de tous les clients), `cve_report` par actif, récapitulatif des positifs (.md, et document client au format de `--export`).
 - DAT et schéma : plan fixe par instance, variantes `iac`, `drift`, `clean`, rendu drawio et PNG.
 - Réponse directe : un agent, sans planner.
 - Conversation : écran plein terminal, un tour par échange.

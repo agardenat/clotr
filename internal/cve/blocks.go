@@ -269,12 +269,19 @@ func (s *Store) fiche(id string, adv *Advisory, finds []Finding) string {
 	b.WriteString(orDash(adv.Remediation) + "\n")
 	if f != nil && len(f.References) > 0 {
 		h(i18n.R("cve.h.references"))
+		s.mu.Lock()
+		pages := s.pages[id]
+		s.mu.Unlock()
 		for _, r := range f.References {
-			name := r.Name
-			if name == "" {
-				name = r.URL
+			link := r.URL
+			if r.Name != "" {
+				link = "[" + cell(r.Name) + "](" + r.URL + ")"
 			}
-			fmt.Fprintf(&b, "- [%s](%s) — %s%s\n", cell(name), r.URL, r.Source, textEvidence(f, r.Source))
+			ev := textEvidence(f, r.Source)
+			if i := slices.IndexFunc(pages, func(p sources.Page) bool { return p.URL == r.URL }); i >= 0 && pages[i].State == sources.StateOK && pages[i].Evidence != "" {
+				ev += "[" + pages[i].Evidence + "]"
+			}
+			fmt.Fprintf(&b, "- %s — %s%s\n", link, r.Source, ev)
 		}
 	}
 	return strings.TrimRight(b.String(), "\n")
