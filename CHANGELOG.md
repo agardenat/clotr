@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.109.0] - 2026-12-10
+- Ajout : fiche CVE, `ioc_commands` : commandes de lecture qui cherchent les indicateurs publiés (`iocs`), refusées sans indicateur, soumises à l'analyse de lecture seule.
+- Ajout : `cve_report`, recherche des indicateurs de la fiche sur chaque actif vulnerable : `traces` (`none_found`, `suspected`, `not_searchable` ; `no_indicator` posé par clotr sans indicateur publié), `traces_detail`, `traces_evidence`.
+- Ajout : compromission possible ☣️ (`traces: suspected`) dans le suivi, le verdict, les cartes d'actif et le récapitulatif.
+- Ajout : `traces_excerpt`, élément trouvé recopié de la sortie, requis pour `suspected` et `compromised`, vérifié par clotr dans la preuve citée et affiché avec elle.
+- Modification : `iocs` de la fiche limités aux indicateurs publiés par les sources.
+
 ## [0.108.0] - 2026-12-10
 - Ajout : `platforms` d'une instance (linux, windows, macos, other), prioritaire sur celui du template dans `clotr clients --json` ; autorisé dans la surcharge `local/`.
 - Modification : `cve_report` d'un actif vulnerable ou compromised après la mesure des prérequis d'exploitation ; `unmeasured` réservé à une mesure impossible ; rappel aligné.

@@ -254,6 +254,10 @@ func (s *Store) fiche(id string, adv *Advisory, finds []Finding) string {
 			b.WriteString("- " + x + "\n")
 		}
 	}
+	if len(adv.IOCCommands) > 0 {
+		fmt.Fprintf(&b, "\n**%s**\n\n", i18n.R("cve.l.ioc_commands"))
+		b.WriteString("```sh\n" + strings.Join(adv.IOCCommands, "\n") + "\n```\n")
+	}
 	h(i18n.R("cve.h.mitigation"))
 	b.WriteString(orDash(adv.Mitigation) + "\n")
 	if f != nil {
@@ -624,11 +628,17 @@ func command(tool, args string) string {
 func verdict(finds []Finding) string {
 	counts := map[string]int{}
 	exp := map[string]int{}
+	tr := map[string]int{}
 	worst := -1
 	for i, f := range finds {
 		counts[f.Status]++
+		tr[f.Traces]++
 		if f.Status == Vulnerable || f.Status == Compromised {
 			exp[f.Exposure]++
+		}
+		if f.Status == Vulnerable && f.Traces == TracesSuspect {
+			counts[TracesSuspect]++
+			continue
 		}
 		if f.Status == Vulnerable && (worst < 0 || exposureRank(f.Exposure) < exposureRank(finds[worst].Exposure)) {
 			worst = i
@@ -642,7 +652,10 @@ func verdict(finds []Finding) string {
 	if counts[Compromised] > 0 {
 		fmt.Fprintf(&b, "☠️ %d %s · ", counts[Compromised], i18n.R("cve.st.compromised"))
 	}
-	fmt.Fprintf(&b, "%s %d %s · ❓ %d %s · ✅ %d %s (%d %s)", icon, counts[Vulnerable], i18n.R("cve.st.vulnerable"), counts[Unknown], i18n.R("cve.st.unknown"), counts[Clean], i18n.R("cve.st.clean"), len(finds), i18n.R("cve.assets"))
+	if counts[TracesSuspect] > 0 {
+		fmt.Fprintf(&b, "%s %d %s · ", SuspectIcon, counts[TracesSuspect], i18n.R("cve.st.suspected"))
+	}
+	fmt.Fprintf(&b, "%s %d %s · ❓ %d %s · ✅ %d %s (%d %s)", icon, counts[Vulnerable]-counts[TracesSuspect], i18n.R("cve.st.vulnerable"), counts[Unknown], i18n.R("cve.st.unknown"), counts[Clean], i18n.R("cve.st.clean"), len(finds), i18n.R("cve.assets"))
 	if pos := counts[Vulnerable] + counts[Compromised]; pos > 0 {
 		var parts []string
 		exp[Unmeasured] += exp[""]
@@ -652,6 +665,17 @@ func verdict(finds []Finding) string {
 			}
 		}
 		fmt.Fprintf(&b, "\n\n%s%s%s", i18n.R("cve.l.positives_exposure"), colon(), strings.Join(parts, " · "))
+	}
+	if counts[Vulnerable] > counts[TracesSuspect] {
+		var parts []string
+		for _, t := range traceStates {
+			if n := tr[t]; n > 0 {
+				parts = append(parts, fmt.Sprintf("%d %s", n, i18n.R("cve.tr."+t)))
+			}
+		}
+		if len(parts) > 0 {
+			fmt.Fprintf(&b, "\n\n%s%s%s", i18n.R("cve.l.positives_traces"), colon(), strings.Join(parts, " · "))
+		}
 	}
 	if len(finds) == 0 {
 		return i18n.R("cve.no_assets")
@@ -693,11 +717,8 @@ func (s *Store) positives(adv *Advisory, finds []Finding) string {
 		return i18n.R("cve.none_positive")
 	}
 	slices.SortStableFunc(rows, func(a, b Finding) int {
-		if a.Status != b.Status {
-			if a.Status == Compromised {
-				return -1
-			}
-			return 1
+		if d := positiveRank(a) - positiveRank(b); d != 0 {
+			return d
 		}
 		if d := exposureRank(a.Exposure) - exposureRank(b.Exposure); d != 0 {
 			return d
@@ -720,6 +741,16 @@ func (s *Store) positives(adv *Advisory, finds []Finding) string {
 		s.assetCard(&b, f, facts)
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+func positiveRank(f Finding) int {
+	switch {
+	case f.Status == Compromised:
+		return 0
+	case f.Traces == TracesSuspect:
+		return 1
+	}
+	return 2
 }
 
 func exposureLabel(f Finding) string {
@@ -749,6 +780,19 @@ func (s *Store) assetCard(b *strings.Builder, f Finding, facts *sources.Facts) {
 	if f.Exposure != "" {
 		bullet(i18n.R("cve.col.exposure"), "**"+exposureLabel(f)+"**"+colon()+f.Conditions)
 	}
+	if f.Traces != "" {
+		v := "**" + i18n.R("cve.tr."+f.Traces) + "**"
+		if f.TraceInfo != "" {
+			v += colon() + f.TraceInfo
+		}
+		if len(f.TraceProof) > 0 {
+			v += " " + strings.Join(f.TraceProof, "")
+		}
+		bullet(i18n.R("cve.col.traces"), v)
+		if f.Excerpt != "" {
+			bullet(i18n.R("cve.col.excerpt"), codeSpan(f.Excerpt))
+		}
+	}
 	checks := s.checks(f)
 	if len(checks) > 0 {
 		bullet(i18n.R("cve.col.test"), checks[0].String())
@@ -764,6 +808,17 @@ func (s *Store) assetCard(b *strings.Builder, f Finding, facts *sources.Facts) {
 	}
 	bullet(i18n.R("cve.col.evidence"), strings.Join(f.Evidence, ""))
 	b.WriteString("\n")
+}
+
+func codeSpan(s string) string {
+	fence := "`"
+	for strings.Contains(s, fence) {
+		fence += "`"
+	}
+	if strings.HasPrefix(s, "`") || strings.HasSuffix(s, "`") {
+		return fence + " " + s + " " + fence
+	}
+	return fence + s + fence
 }
 
 func typeLabel(t string, n int) string {

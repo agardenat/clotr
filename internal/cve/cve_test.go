@@ -123,7 +123,7 @@ func TestAdvisoryReportAndInbox(t *testing.T) {
 		t.Fatalf("ordre des blocs: %v", order)
 	}
 	sec := strings.Join([]string{blocks[BlockKey("CVE-2026-0001", BlockVerdict)], blocks[BlockKey("CVE-2026-0001", BlockFiche)], blocks[BlockKey("CVE-2026-0001", BlockPositives)], blocks[BlockKey("CVE-2026-0001", BlockNegatives)]}, "\n")
-	for _, want := range []string{"- **Score**: CVSS 3.1 9.8 CRITICAL", "🚨 1 vulnerable", "✅ 1 clean", "1 exposed", "**🚨 k8s/prod/web/app** (workload, debian 12 bookworm)\n\n- **Found**: php 8.2.4 < 8.2.27\n- **Exposure**: **exposed**: ingress public\n- **Deciding test**: `k8s_pod_exec` [E002]\n- **Evidence**: [E002]", "**Hosts** (1)", "- `vm` (1): web1"} {
+	for _, want := range []string{"- **Score**: CVSS 3.1 9.8 CRITICAL", "🚨 1 vulnerable", "✅ 1 clean", "1 exposed", "Indicator search on the vulnerable assets: 1 no published indicator", "**🚨 k8s/prod/web/app** (workload, debian 12 bookworm)\n\n- **Found**: php 8.2.4 < 8.2.27\n- **Exposure**: **exposed**: ingress public\n- **Exploitation traces**: **no published indicator**\n- **Deciding test**: `k8s_pod_exec` [E002]\n- **Evidence**: [E002]", "**Hosts** (1)", "- `vm` (1): web1"} {
 		if !strings.Contains(sec, want) {
 			t.Fatalf("%q absent de\n%s", want, sec)
 		}
@@ -300,25 +300,73 @@ func TestSubjectsAndCompromise(t *testing.T) {
 	subject := "LiteLLM 1.107.0 supply chain"
 	s := New([]string{subject}, memory.NewStore(), ev, audit.Nop())
 	ctx := tools.WithCaller(context.Background(), tools.Caller{Task: "t1"})
-	if _, err := s.Tools()[0].Call(ctx, json.RawMessage(`{"cve":"litellm 1.107.0 SUPPLY chain","kind":"compromise","product":"litellm (PyPI)","affected":"1.107.0","fixed":"1.106.x","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"platforms":["linux"],"detection":"pip show litellm","summary":"s","mitigation":"m","remediation":"r","commands":["pip show litellm"],"iocs":["/tmp/.x","evil.example"]}`)); err != nil {
+	if _, err := s.Tools()[0].Call(ctx, json.RawMessage(`{"cve":"`+subject+`","kind":"compromise","product":"litellm (PyPI)","affected":"1.107.0","fixed":"1.106.x","host_component":false,"platforms":["linux"],"detection":"pip show litellm","summary":"s","mitigation":"m","remediation":"r","commands":["pip show litellm"],"ioc_commands":["ls -la /tmp/.x"]}`)); err == nil || !strings.Contains(err.Error(), "ioc_commands sans iocs") {
+		t.Fatalf("commandes de recherche sans indicateur: %v", err)
+	}
+	if _, err := s.Tools()[0].Call(ctx, json.RawMessage(`{"cve":"litellm 1.107.0 SUPPLY chain","kind":"compromise","product":"litellm (PyPI)","affected":"1.107.0","fixed":"1.106.x","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"platforms":["linux"],"detection":"pip show litellm","summary":"s","mitigation":"m","remediation":"r","commands":["pip show litellm"],"iocs":["/tmp/.x","evil.example"],"ioc_commands":["ls -la /tmp/.x","grep -rl evil.example /var/log","ls -la /tmp/.x"]}`)); err != nil {
 		t.Fatal(err)
 	}
 	a := s.Advisories()[0]
-	if a.CVE != subject || a.Kind != KindCompr || len(a.IOCs) != 2 || !strings.Contains(a.line(), "(compromission)") || !strings.Contains(a.line(), "evil.example") {
+	if a.CVE != subject || a.Kind != KindCompr || len(a.IOCs) != 2 || !slices.Equal(a.IOCCommands, []string{"ls -la /tmp/.x", "grep -rl evil.example /var/log"}) || !strings.Contains(a.line(), "(compromission)") || !strings.Contains(a.line(), "evil.example") || !strings.Contains(a.line(), "commandes de recherche des indicateurs : `ls -la /tmp/.x`") {
 		t.Fatalf("fiche: %+v", a)
+	}
+	if slices.Contains(s.Commands(), "ls -la /tmp/.x") {
+		t.Fatal("commande de recherche des indicateurs exécutée sans contrôle de lecture seule")
+	}
+	for _, b := range []string{
+		`{"cve":"` + subject + `","asset":"gw/beta","asset_type":"service","status":"vulnerable","exposure":"unmeasured","conditions":"non mesuré","detail":"d","evidence":["` + e + `"]}`,
+		`{"cve":"` + subject + `","asset":"gw/beta","asset_type":"service","status":"vulnerable","exposure":"unmeasured","conditions":"non mesuré","traces":"maybe","traces_detail":"x","detail":"d","evidence":["` + e + `"]}`,
+		`{"cve":"` + subject + `","asset":"gw/beta","asset_type":"service","status":"vulnerable","exposure":"unmeasured","conditions":"non mesuré","traces":"none_found","detail":"d","evidence":["` + e + `"]}`,
+	} {
+		if _, err := s.Tools()[1].Call(ctx, json.RawMessage(b)); err == nil {
+			t.Fatalf("accepté sans recherche des indicateurs: %s", b)
+		}
 	}
 	if _, err := s.Tools()[0].Call(ctx, json.RawMessage(`{"cve":"`+subject+`","kind":"ransomware","product":"x","affected":"x","fixed":"x","score":"CVSS 3.1 9.8 CRITICAL","host_component":false,"platforms":["linux"],"detection":"x","summary":"s","mitigation":"m","remediation":"r","commands":["x"]}`)); err == nil {
 		t.Fatal("kind invalide accepté")
 	}
-	for asset, st := range map[string]string{"gw/alpha": "compromised", "gw/beta": "vulnerable", "gw/other": "clean"} {
-		if _, err := s.Tools()[1].Call(ctx, json.RawMessage(`{"cve":"`+subject+`","asset":"`+asset+`","asset_type":"service","status":"`+st+`","exposure":"unmeasured","conditions":"non mesuré","detail":"d","evidence":["`+e+`"]}`)); err != nil {
-			t.Fatal(err)
+	logs := ev.Add("t1", "ssh_grep", "{}", "/var/log/gw/access.log:10.0.0.9 - - [01/Dec/2026] \"GET /x HTTP/1.1\" 200\n/tmp/.x  sha256 ab12", nil)
+	if _, err := s.Tools()[1].Call(ctx, json.RawMessage(`{"cve":"`+subject+`","asset":"gw/alpha","asset_type":"service","status":"compromised","exposure":"exposed","conditions":"c","traces_excerpt":"/tmp/.x sha256 ff00","traces_evidence":["`+logs+`"],"detail":"d","evidence":["`+e+`"]}`)); err == nil || !strings.Contains(err.Error(), "introuvable") {
+		t.Fatalf("extrait absent de la preuve accepté: %v", err)
+	}
+	if _, err := s.Tools()[1].Call(ctx, json.RawMessage(`{"cve":"`+subject+`","asset":"gw/alpha","asset_type":"service","status":"compromised","exposure":"exposed","conditions":"c","detail":"d","evidence":["`+e+`"]}`)); err == nil || !strings.Contains(err.Error(), "traces_excerpt requis") {
+		t.Fatalf("compromis sans extrait accepté: %v", err)
+	}
+	reports := map[string]string{
+		"gw/alpha": `"status":"compromised","traces_excerpt":"/tmp/.x sha256 ab12","traces_evidence":["` + logs + `"]`,
+		"gw/gamma": `"status":"vulnerable","traces":"suspected","traces_detail":"réponse 200 sans preuve d'exécution","traces_excerpt":"\"GET /x HTTP/1.1\" 200","traces_evidence":["` + logs + `"]`,
+		"gw/beta":  `"status":"vulnerable","traces":"none_found","traces_detail":"access.log du 2026-11-02 au 2026-12-10","traces_excerpt":"ignored","traces_evidence":["` + logs + `"]`,
+		"gw/other": `"status":"clean"`,
+	}
+	for asset, r := range reports {
+		if _, err := s.Tools()[1].Call(ctx, json.RawMessage(`{"cve":"`+subject+`","asset":"`+asset+`","asset_type":"service",`+r+`,"exposure":"unmeasured","conditions":"non mesuré","detail":"d","evidence":["`+e+`"]}`)); err != nil {
+			t.Fatalf("%s: %v", asset, err)
+		}
+	}
+	f := s.Findings()
+	for _, x := range f {
+		if want := map[string]string{"gw/alpha": TracesFound, "gw/beta": TracesNone, "gw/gamma": TracesSuspect, "gw/other": ""}[x.Asset]; x.Traces != want || (x.Excerpt != "") != (want == TracesFound || want == TracesSuspect) {
+			t.Fatalf("traces de %s: %+v", x.Asset, x)
+		}
+		if x.Asset == "gw/gamma" && x.Icon() != SuspectIcon {
+			t.Fatalf("icône: %s", x.Icon())
 		}
 	}
 	blocks, _ := s.Blocks()
-	verdict, pos := blocks[BlockKey(subject, BlockVerdict)], blocks[BlockKey(subject, BlockPositives)]
-	if !strings.Contains(verdict, "☠️ 1 compromised · 🚨 1 vulnerable") || strings.Index(pos, "| ☠️ | gw/alpha") > strings.Index(pos, "| 🚨 | gw/beta") || strings.Index(pos, "| ☠️ | gw/alpha") < 0 {
+	verdict, pos, fiche := blocks[BlockKey(subject, BlockVerdict)], blocks[BlockKey(subject, BlockPositives)], blocks[BlockKey(subject, BlockFiche)]
+	ia, ig, ib := strings.Index(pos, "| ☠️ | gw/alpha"), strings.Index(pos, "| ☣️ | gw/gamma"), strings.Index(pos, "| 🚨 | gw/beta")
+	if !strings.Contains(verdict, "☠️ 1 compromised · ☣️ 1 possibly compromised · 🚨 1 vulnerable") || !strings.Contains(verdict, "Indicator search on the vulnerable assets: 1 no indicator found") || ia < 0 || ig < ia || ib < ig || !strings.Contains(pos, "- **Exploitation traces**: **no indicator found**: access.log du 2026-11-02 au 2026-12-10 ["+logs+"]") || !strings.Contains(pos, "- **Element found**: `\"GET /x HTTP/1.1\" 200`") || !strings.Contains(pos, "- **Exploitation traces**: **indicator found** ["+logs+"]\n- **Element found**: `/tmp/.x sha256 ab12`") {
 		t.Fatalf("blocs:\n%s\n%s", verdict, pos)
+	}
+	if !strings.Contains(fiche, "**Indicator search commands**\n\n```sh\nls -la /tmp/.x\ngrep -rl evil.example /var/log\n```") {
+		t.Fatalf("fiche:\n%s", fiche)
+	}
+	md := "# CVE-2026-0002 — litellm\n\n## 3. Actifs positifs\n\n" + pos + "\n\n## 6. Plan d'action\n\n1. **gw/beta** : 1.107.0\n   - Pourquoi positif : version malveillante\n   - Mitigation immédiate : retrait\n   - Correctif définitif : 1.106.x\n2. **gw/gamma** : 1.107.0\n   - Pourquoi positif : version malveillante\n   - Mitigation immédiate : conservation des traces\n   - Correctif définitif : 1.106.x\n"
+	r := Recap(md)
+	for _, want := range []string{"- **Exploitation traces**: no indicator found\n", "## ☣️ CVE-2026-0002 · gw/gamma", "- **As is**: ☣️ possibly compromised", "- **Element found**: gw/gamma: `\"GET /x HTTP/1.1\" 200`"} {
+		if !strings.Contains(r, want) {
+			t.Fatalf("%q absent du récap:\n%s", want, r)
+		}
 	}
 	if f := s.Findings(); slices.ContainsFunc(f, func(x Finding) bool { return x.Status == Clean && x.Exposure != "" }) {
 		t.Fatalf("exposition gardée sur un actif sain: %+v", f)

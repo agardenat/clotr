@@ -148,6 +148,19 @@ func (s *Store) Item(id string) (Item, bool) {
 	return it, ok
 }
 
+func (s *Store) Contains(id, excerpt string) bool {
+	it, ok := s.Item(id)
+	if !ok {
+		return false
+	}
+	data, err := os.ReadFile(it.File)
+	if err != nil {
+		return false
+	}
+	want := strings.Join(strings.Fields(excerpt), " ")
+	return want != "" && strings.Contains(strings.Join(strings.Fields(string(data)), " "), want)
+}
+
 func (s *Store) Proven(text string) bool {
 	for _, id := range Cited(text) {
 		if s.Has(id) {

@@ -29,7 +29,7 @@ const (
 )
 
 type recapCard struct {
-	asset, icon, found, exposure, missing string
+	asset, icon, found, exposure, traces, excerpt, missing string
 }
 
 type recapRow struct {
@@ -88,6 +88,10 @@ func Recap(md string) string {
 				card.found = clean(m[2])
 			case i18n.R("cve.col.exposure"):
 				card.exposure = clean(m[2])
+			case i18n.R("cve.col.traces"):
+				card.traces = clean(m[2])
+			case i18n.R("cve.col.excerpt"):
+				card.excerpt = strings.TrimSpace(m[2])
 			case i18n.R("cve.col.missing"):
 				card.missing = clean(m[2])
 			}
@@ -143,15 +147,27 @@ func Recap(md string) string {
 			if state == "" {
 				state = stateIn(r.asset + " " + r.detail)
 			}
+			if alert := alertOf(matched); alert != "" {
+				state = strings.TrimSuffix(alert+" · "+state, " · ")
+			}
 			icon, _, _ := strings.Cut(state, " ")
 			var c strings.Builder
 			c.WriteString("## " + strings.TrimSpace(icon+" "+cve) + " · " + r.asset + "\n\n")
-			for _, kv := range [][2]string{
-				{i18n.R("cve.recap.state"), state},
+			rows := [][2]string{{i18n.R("cve.recap.state"), state}}
+			if tr := tracesOf(matched); tr != "" {
+				rows = append(rows, [2]string{i18n.R("cve.col.traces"), tr})
+			}
+			for _, c := range matched {
+				if c.excerpt != "" {
+					rows = append(rows, [2]string{i18n.R("cve.col.excerpt"), c.asset + colon() + c.excerpt})
+				}
+			}
+			rows = append(rows, [][2]string{
 				{i18n.R("cve.recap.why"), why},
 				{i18n.R("cve.recap.mitigation"), r.cells[colMitigation]},
 				{i18n.R("cve.recap.fix"), r.cells[colFix]},
-			} {
+			}...)
+			for _, kv := range rows {
 				c.WriteString("- **" + kv[0] + "**" + colon() + orDash(kv[1]) + "\n")
 			}
 			cards = append(cards, c.String())
@@ -181,6 +197,31 @@ func (c *recapCard) level() string {
 		}
 	}
 	return ""
+}
+
+func alertOf(cards []*recapCard) string {
+	for _, x := range []struct{ icon, key string }{{Icon(Compromised), "cve.st.compromised"}, {SuspectIcon, "cve.st.suspected"}} {
+		for _, c := range cards {
+			if c.icon == x.icon {
+				return x.icon + " " + i18n.R(x.key)
+			}
+		}
+	}
+	return ""
+}
+
+func tracesOf(cards []*recapCard) string {
+	var out []string
+	for _, x := range append([]string{TracesFound, TracesSuspect}, traceStates...) {
+		label := i18n.R("cve.tr." + x)
+		for _, c := range cards {
+			if strings.HasPrefix(strings.TrimPrefix(c.traces, "**"), label) {
+				out = append(out, label)
+				break
+			}
+		}
+	}
+	return strings.Join(out, " · ")
 }
 
 func stateOf(cards []*recapCard) string {

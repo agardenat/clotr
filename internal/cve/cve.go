@@ -20,28 +20,35 @@ import (
 )
 
 const (
-	AdvisoryTool = "cve_advisory"
-	ReportTool   = "cve_report"
-	Kind         = "cve"
-	Clean        = "clean"
-	Vulnerable   = "vulnerable"
-	Compromised  = "compromised"
-	Unknown      = "unknown"
-	KindVuln     = "vulnerability"
-	KindCompr    = "compromise"
-	AssetHost    = "host"
-	AssetWork    = "workload"
-	AssetImage   = "image"
-	AssetService = "service"
-	Exposed      = "exposed"
-	Limited      = "limited"
-	Unmeasured   = "unmeasured"
-	Neutralized  = "neutralized"
+	AdvisoryTool  = "cve_advisory"
+	ReportTool    = "cve_report"
+	Kind          = "cve"
+	Clean         = "clean"
+	Vulnerable    = "vulnerable"
+	Compromised   = "compromised"
+	Unknown       = "unknown"
+	KindVuln      = "vulnerability"
+	KindCompr     = "compromise"
+	AssetHost     = "host"
+	AssetWork     = "workload"
+	AssetImage    = "image"
+	AssetService  = "service"
+	Exposed       = "exposed"
+	Limited       = "limited"
+	Unmeasured    = "unmeasured"
+	Neutralized   = "neutralized"
+	TracesNone    = "none_found"
+	TracesSuspect = "suspected"
+	TracesBlind   = "not_searchable"
+	TracesNoIOC   = "no_indicator"
+	TracesFound   = "found"
 )
 
 var (
-	assetTypes = []string{AssetHost, AssetWork, AssetImage, AssetService}
-	exposures  = []string{Exposed, Unmeasured, Limited, Neutralized}
+	assetTypes  = []string{AssetHost, AssetWork, AssetImage, AssetService}
+	exposures   = []string{Exposed, Unmeasured, Limited, Neutralized}
+	traceStates = []string{TracesNone, TracesBlind, TracesNoIOC}
+	agentTraces = []string{TracesNone, TracesSuspect, TracesBlind}
 )
 
 var idRe = regexp.MustCompile(`(?i)\b(?:CVE-\d{4}-\d{4,}|GHSA(?:-[0-9a-z]{4}){3})\b`)
@@ -82,6 +89,7 @@ type Advisory struct {
 	Platforms   []string       `json:"platforms,omitempty"`
 	Kind        string         `json:"kind"`
 	IOCs        []string       `json:"iocs,omitempty"`
+	IOCCommands []string       `json:"ioc_commands,omitempty"`
 	Detection   string         `json:"detection"`
 	Commands    []string       `json:"commands,omitempty"`
 	Mitigation  string         `json:"mitigation,omitempty"`
@@ -103,6 +111,10 @@ type Finding struct {
 	OS         string   `json:"os,omitempty"`
 	Exposure   string   `json:"exposure,omitempty"`
 	Conditions string   `json:"conditions,omitempty"`
+	Traces     string   `json:"traces,omitempty"`
+	TraceInfo  string   `json:"traces_detail,omitempty"`
+	TraceProof []string `json:"traces_evidence,omitempty"`
+	Excerpt    string   `json:"traces_excerpt,omitempty"`
 	Evidence   []string `json:"evidence"`
 	Task       string   `json:"task"`
 	Previous   string   `json:"previous,omitempty"`
@@ -249,7 +261,7 @@ func (s *Store) Inbox(reader tools.Caller) string {
 		}
 	} else {
 		if n := s.ev.TaskCount(reader.Task, checking); n-s.mark[reader.Task] >= ReminderEvery {
-			fmt.Fprintf(&b, "- Rappel : %d sorties d'outils depuis ton dernier %s. Signale maintenant, un appel par actif, chaque actif dont le statut est déjà établi : clean, ou unknown avec ce qui manque, et vulnerable ou compromised dont les prérequis d'exploitation sont mesurés ; mesure d'abord ceux des actifs touchés qui restent ; ne garde rien pour ta conclusion.\n", n-s.mark[reader.Task], ReportTool)
+			fmt.Fprintf(&b, "- Rappel : %d sorties d'outils depuis ton dernier %s. Signale maintenant, un appel par actif, chaque actif dont le statut est déjà établi : clean, ou unknown avec ce qui manque, et vulnerable ou compromised dont les prérequis d'exploitation sont mesurés et les indicateurs de la fiche recherchés ; mesure d'abord ceux des actifs touchés qui restent ; ne garde rien pour ta conclusion.\n", n-s.mark[reader.Task], ReportTool)
 			s.mark[reader.Task] = n
 			s.audit.Log("cve_reminder", map[string]any{"task": reader.Task, "outputs": n})
 		}
@@ -290,11 +302,11 @@ type advisoryTool struct{ s *Store }
 func (advisoryTool) Name() string { return AdvisoryTool }
 
 func (advisoryTool) Description() string {
-	return "Enregistre la fiche d'un sujet de la demande (CVE, avis GHSA, ou compromission sans CVE, désignée par son libellé exact). Quand clotr a interrogé les sources officielles (CVE.org, NVD, CISA KEV, EPSS, GitHub, distributions, avis de l'éditeur), il joint lui-même à la fiche les scores, l'exploitation connue, les versions par distribution et les commandes de détection des paquets : rédige le reste à partir de ces seules preuves, sans les recopier ni les contredire, sauf la méthode de mesure (detection, commands) : " + MeasureFiche + ". kind : vulnerability pour une faille, compromise pour une compromission de chaîne d'approvisionnement ou un paquet malveillant. summary : en quoi consiste la faille (mécanisme, impact), en deux à quatre phrases. product, affected, fixed : produit et composant, versions touchées (ou malveillantes) et corrigées (ou saines), en résumé. exposure : " + ExposureFiche + ". host_component : true si le composant est fourni par l'hôte et partagé avec ses conteneurs, comme le noyau. platforms : systèmes d'exploitation sur lesquels le composant touché s'exécute, d'après les produits et versions des sources (windows seul pour .NET Framework, linux seul pour le noyau Linux, les trois pour un interpréteur multiplateforme). detection : comment vérifier un actif. commands : commandes de détection supplémentaires, une ligne shell chacune, sans effet de bord, pour ce que les commandes de paquet générées par clotr ne couvrent pas (binaire ou bibliothèque hors paquet, paquet applicatif, mesure d'une condition d'exposition) ; elles s'exécutent sur les actifs sans confirmation de l'utilisateur. mitigation : contournement temporaire en attendant le correctif, tel que les éditeurs le publient, ou « aucun contournement publié ». remediation : correctif durable (version ou paquet à déployer par distribution ou écosystème, KB par version de Windows, procédure). iocs : traces d'une exploitation (journaux, fichiers, processus) ou, pour une compromission, indicateurs de compromission (empreintes, fichiers déposés, domaines et IP contactés, persistance). Pas de citation [Exxx] dans les textes : cite les preuves dans evidence ; sans source vérifiée, laisse evidence vide : la fiche est marquée non vérifiée. La fiche est affichée tout de suite à l'utilisateur et transmise à toutes les tâches ; une nouvelle fiche pour le même sujet remplace la précédente."
+	return "Enregistre la fiche d'un sujet de la demande (CVE, avis GHSA, ou compromission sans CVE, désignée par son libellé exact). Quand clotr a interrogé les sources officielles (CVE.org, NVD, CISA KEV, EPSS, GitHub, distributions, avis de l'éditeur), il joint lui-même à la fiche les scores, l'exploitation connue, les versions par distribution et les commandes de détection des paquets : rédige le reste à partir de ces seules preuves, sans les recopier ni les contredire, sauf la méthode de mesure (detection, commands) : " + MeasureFiche + ". kind : vulnerability pour une faille, compromise pour une compromission de chaîne d'approvisionnement ou un paquet malveillant. summary : en quoi consiste la faille (mécanisme, impact), en deux à quatre phrases. product, affected, fixed : produit et composant, versions touchées (ou malveillantes) et corrigées (ou saines), en résumé. exposure : " + ExposureFiche + ". host_component : true si le composant est fourni par l'hôte et partagé avec ses conteneurs, comme le noyau. platforms : systèmes d'exploitation sur lesquels le composant touché s'exécute, d'après les produits et versions des sources (windows seul pour .NET Framework, linux seul pour le noyau Linux, les trois pour un interpréteur multiplateforme). detection : comment vérifier un actif. commands : commandes de détection supplémentaires, une ligne shell chacune, sans effet de bord, pour ce que les commandes de paquet générées par clotr ne couvrent pas (binaire ou bibliothèque hors paquet, paquet applicatif, mesure d'une condition d'exposition) ; elles s'exécutent sur les actifs sans confirmation de l'utilisateur. mitigation : contournement temporaire en attendant le correctif, tel que les éditeurs le publient, ou « aucun contournement publié ». remediation : correctif durable (version ou paquet à déployer par distribution ou écosystème, KB par version de Windows, procédure). iocs et ioc_commands : " + TracesFiche + ". Pas de citation [Exxx] dans les textes : cite les preuves dans evidence ; sans source vérifiée, laisse evidence vide : la fiche est marquée non vérifiée. La fiche est affichée tout de suite à l'utilisateur et transmise à toutes les tâches ; une nouvelle fiche pour le même sujet remplace la précédente."
 }
 
 func (advisoryTool) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"cve":{"type":"string","description":"identifiant, ex: CVE-2026-12345"},"kind":{"type":"string","enum":["vulnerability","compromise"]},"summary":{"type":"string","description":"en quoi consiste la faille : mécanisme et impact"},"product":{"type":"string","description":"produit et composant touchés"},"affected":{"type":"string","description":"versions touchées, ex: PHP 8.1 < 8.1.31, 8.2 < 8.2.27"},"fixed":{"type":"string","description":"versions corrigées ou correctif"},"score":{"type":"string","description":"sans sources officielles jointes par clotr seulement : score publié, ex: CVSS 3.1 7.8 HIGH, ou « non publié »"},"exposure":{"type":"string","description":"prérequis d'exploitation, à commencer par le point d'entrée décrit par l'éditeur ou la CNA"},"host_component":{"type":"boolean","description":"true si le composant est fourni par l'hôte et partagé avec ses conteneurs (noyau, par exemple)"},"platforms":{"type":"array","items":{"type":"string","enum":["linux","windows","macos","other"]},"description":"systèmes d'exploitation sur lesquels le composant touché s'exécute"},"detection":{"type":"string","description":"comment vérifier un actif : paquet, binaire, fichier, condition d'exposition"},"commands":{"type":"array","items":{"type":"string"},"description":"commandes de détection supplémentaires, une ligne shell chacune, sans effet de bord"},"mitigation":{"type":"string","description":"contournement temporaire publié par les éditeurs, ou « aucun contournement publié »"},"remediation":{"type":"string","description":"correctif durable : version ou paquet à déployer par distribution ou écosystème, procédure"},"iocs":{"type":"array","items":{"type":"string"},"description":"traces d'exploitation ou indicateurs de compromission, un par entrée"},"evidence":{"type":"array","items":{"type":"string"},"description":"preuves des sources, ex: [\"E004\"]"}},"required":["cve","kind","product","affected","fixed","host_component","platforms","detection","remediation"]}`)
+	return json.RawMessage(`{"type":"object","properties":{"cve":{"type":"string","description":"identifiant, ex: CVE-2026-12345"},"kind":{"type":"string","enum":["vulnerability","compromise"]},"summary":{"type":"string","description":"en quoi consiste la faille : mécanisme et impact"},"product":{"type":"string","description":"produit et composant touchés"},"affected":{"type":"string","description":"versions touchées, ex: PHP 8.1 < 8.1.31, 8.2 < 8.2.27"},"fixed":{"type":"string","description":"versions corrigées ou correctif"},"score":{"type":"string","description":"sans sources officielles jointes par clotr seulement : score publié, ex: CVSS 3.1 7.8 HIGH, ou « non publié »"},"exposure":{"type":"string","description":"prérequis d'exploitation, à commencer par le point d'entrée décrit par l'éditeur ou la CNA"},"host_component":{"type":"boolean","description":"true si le composant est fourni par l'hôte et partagé avec ses conteneurs (noyau, par exemple)"},"platforms":{"type":"array","items":{"type":"string","enum":["linux","windows","macos","other"]},"description":"systèmes d'exploitation sur lesquels le composant touché s'exécute"},"detection":{"type":"string","description":"comment vérifier un actif : paquet, binaire, fichier, condition d'exposition"},"commands":{"type":"array","items":{"type":"string"},"description":"commandes de détection supplémentaires, une ligne shell chacune, sans effet de bord"},"mitigation":{"type":"string","description":"contournement temporaire publié par les éditeurs, ou « aucun contournement publié »"},"remediation":{"type":"string","description":"correctif durable : version ou paquet à déployer par distribution ou écosystème, procédure"},"iocs":{"type":"array","items":{"type":"string"},"description":"indicateurs de compromission ou traces d'exploitation publiés par les sources, un par entrée ; vide si aucune n'en publie"},"ioc_commands":{"type":"array","items":{"type":"string"},"description":"commandes de lecture qui cherchent ces indicateurs sur un actif, une ligne shell chacune ; vide sans indicateur"},"evidence":{"type":"array","items":{"type":"string"},"description":"preuves des sources, ex: [\"E004\"]"}},"required":["cve","kind","product","affected","fixed","host_component","platforms","detection","remediation"]}`)
 }
 
 func (t advisoryTool) Call(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -314,6 +326,7 @@ func (t advisoryTool) Call(ctx context.Context, raw json.RawMessage) (string, er
 		Remediation string           `json:"remediation"`
 		Kind        string           `json:"kind"`
 		IOCs        tools.StringList `json:"iocs"`
+		IOCCommands tools.StringList `json:"ioc_commands"`
 		Evidence    tools.StringList `json:"evidence"`
 	}](raw)
 	if err != nil {
@@ -376,13 +389,24 @@ func (t advisoryTool) Call(ctx context.Context, raw json.RawMessage) (string, er
 	if err != nil {
 		return "", err
 	}
-	var iocs []string
+	var iocs, iocCmds []string
 	for _, i := range a.IOCs {
 		if i = oneLine(i); i != "" {
 			iocs = append(iocs, i)
 		}
 	}
-	adv := &Advisory{CVE: id, Kind: kind, Product: oneLine(a.Product), Affected: oneLine(a.Affected), Fixed: oneLine(a.Fixed), Score: oneLine(a.Score), Summary: oneLine(a.Summary), Exposure: oneLine(a.Exposure), Host: *a.Host, Platforms: platforms, Detection: oneLine(a.Detection), Commands: cmds, Mitigation: oneLine(a.Mitigation), Remediation: oneLine(a.Remediation), IOCs: iocs, Evidence: ids}
+	for _, cmd := range a.IOCCommands {
+		if strings.ContainsAny(cmd, "\x00\n\r") {
+			return "", fmt.Errorf("commande de recherche %q : une seule ligne attendue", cmd)
+		}
+		if cmd = oneLine(cmd); cmd != "" && !slices.Contains(iocCmds, cmd) {
+			iocCmds = append(iocCmds, cmd)
+		}
+	}
+	if len(iocCmds) > 0 && len(iocs) == 0 {
+		return "", errors.New("ioc_commands sans iocs : une commande de recherche ne cherche que des indicateurs publiés par les sources ; sans indicateur publié, laisse iocs et ioc_commands vides")
+	}
+	adv := &Advisory{CVE: id, Kind: kind, Product: oneLine(a.Product), Affected: oneLine(a.Affected), Fixed: oneLine(a.Fixed), Score: oneLine(a.Score), Summary: oneLine(a.Summary), Exposure: oneLine(a.Exposure), Host: *a.Host, Platforms: platforms, Detection: oneLine(a.Detection), Commands: cmds, Mitigation: oneLine(a.Mitigation), Remediation: oneLine(a.Remediation), IOCs: iocs, IOCCommands: iocCmds, Evidence: ids}
 	if official {
 		adv.Facts = facts
 		adv.Score = MainScore(facts)
@@ -477,6 +501,9 @@ func (a *Advisory) line() string {
 	if len(a.IOCs) > 0 {
 		s += " ; indicateurs : " + strings.Join(a.IOCs, " ; ")
 	}
+	if len(a.IOCCommands) > 0 {
+		s += " ; commandes de recherche des indicateurs : `" + strings.Join(a.IOCCommands, "` ; `") + "`"
+	}
 	if a.Exposure != "" {
 		s += " ; exposition : " + a.Exposure
 	}
@@ -523,6 +550,7 @@ func (a *Advisory) card() *progress.Card {
 	}
 	add(i18n.T("cve.f.platforms"), false, platformLabels(false, a.Platforms))
 	add(i18n.T("cve.f.iocs"), false, a.IOCs...)
+	add(i18n.T("cve.f.ioc_commands"), true, a.IOCCommands...)
 	add(i18n.T("cve.f.detection"), false, a.Detection)
 	add(i18n.T("cve.f.commands"), true, a.Commands...)
 	add(i18n.T("cve.f.mitigation"), false, a.Mitigation)
@@ -545,11 +573,11 @@ type reportTool struct{ s *Store }
 func (reportTool) Name() string { return ReportTool }
 
 func (reportTool) Description() string {
-	return "Signale dès qu'il est établi le statut d'un actif (pour vulnerable ou compromised : après la mesure des prérequis d'exploitation) pour un sujet de la demande (CVE, GHSA ou compromission, identifiant exact de la fiche), appuyé par au moins une preuve [Exxx], celle du test qui détermine le statut : l'utilisateur le voit aussitôt et les autres tâches le reçoivent. status : compromised si une preuve montre un indicateur de compromission de la fiche (fichier, empreinte, connexion, processus, persistance) ; vulnerable si une preuve montre une version touchée ou malveillante (selon la fiche) ; clean seulement si une preuve couvre la CVE pour cet actif (composant absent de l'inventaire des paquets ou de l'image, version corrigée) ; unknown sinon (binaire introuvable dans le PATH, image non inspectée, version illisible, accès refusé), avec ce qui manque dans detail. asset : chemin stable instance/cible/namespace/objet[/conteneur] ou instance/hôte, toujours le même pour un même actif. asset_type (obligatoire) : host (VM, serveur, nœud), workload (pod, conteneur, déploiement), image, service (point d'accès managé, URL). os : la distribution lue dans /etc/os-release, au format « ID VERSION_ID VERSION_CODENAME » (ex. « ubuntu 22.04 jammy », « rhel 9.4 »), quand elle est connue : clotr y associe la version corrigée de la fiche. Pour vulnerable ou compromised : exposure (" + exposureRule + ") et conditions (ce qui a été mesuré, ex. « port 22 publié par le load balancer public », « module non chargé »), avec leur preuve. Si la fiche indique un composant de l'hôte : asset_type host ou workload ; un workload prend le statut de ses hôtes, cités dans runs_on et signalés avant lui, même si son image ne contient pas le composant. Re-signaler un actif remplace son statut (ex. unknown puis clean après inspection de l'image). Un signalement par actif et par CVE, puis poursuis."
+	return "Signale dès qu'il est établi le statut d'un actif (pour vulnerable ou compromised : après la mesure des prérequis d'exploitation) pour un sujet de la demande (CVE, GHSA ou compromission, identifiant exact de la fiche), appuyé par au moins une preuve [Exxx], celle du test qui détermine le statut : l'utilisateur le voit aussitôt et les autres tâches le reçoivent. status : compromised si une preuve montre un indicateur ou une trace d'exploitation de la fiche (fichier, empreinte, motif de journal, connexion, processus, persistance) ; vulnerable si une preuve montre une version touchée ou malveillante (selon la fiche) sans indicateur confirmé ; clean seulement si une preuve couvre la CVE pour cet actif (composant absent de l'inventaire des paquets ou de l'image, version corrigée) ; unknown sinon (binaire introuvable dans le PATH, image non inspectée, version illisible, accès refusé), avec ce qui manque dans detail. asset : chemin stable instance/cible/namespace/objet[/conteneur] ou instance/hôte, toujours le même pour un même actif. asset_type (obligatoire) : host (VM, serveur, nœud), workload (pod, conteneur, déploiement), image, service (point d'accès managé, URL). os : la distribution lue dans /etc/os-release, au format « ID VERSION_ID VERSION_CODENAME » (ex. « ubuntu 22.04 jammy », « rhel 9.4 »), quand elle est connue : clotr y associe la version corrigée de la fiche. Pour vulnerable ou compromised : exposure (" + exposureRule + ") et conditions (ce qui a été mesuré, ex. « port 22 publié par le load balancer public », « module non chargé »), avec leur preuve. Pour vulnerable, quand la fiche publie des indicateurs : traces (" + tracesRule + "), traces_detail (indicateurs et journaux examinés, période qu'ils couvrent, ce qui manque pour trancher, ou ce qui empêche la recherche) et traces_evidence (sorties de la recherche) ; un workload qui prend le statut de ses hôtes en est dispensé. " + excerptRule + ". Si la fiche indique un composant de l'hôte : asset_type host ou workload ; un workload prend le statut de ses hôtes, cités dans runs_on et signalés avant lui, même si son image ne contient pas le composant. Re-signaler un actif remplace son statut (ex. unknown puis clean après inspection de l'image). Un signalement par actif et par CVE, puis poursuis."
 }
 
 func (reportTool) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"cve":{"type":"string"},"asset":{"type":"string","description":"ex: k8s-prod/prod/web/web-7d9f/app ou vm-prod/web1"},"asset_type":{"type":"string","enum":["host","workload","image","service"]},"status":{"type":"string","enum":["clean","vulnerable","compromised","unknown"]},"os":{"type":"string","description":"ID VERSION_ID VERSION_CODENAME de /etc/os-release, ex: ubuntu 22.04 jammy"},"exposure":{"type":"string","enum":["exposed","limited","neutralized","unmeasured"],"description":"obligatoire pour vulnerable ou compromised"},"conditions":{"type":"string","description":"prérequis d'exploitation mesurés sur cet actif ; obligatoire pour vulnerable ou compromised"},"runs_on":{"type":"array","items":{"type":"string"},"description":"pour un workload et un composant de l'hôte : les hôtes qui l'exécutent, avec leur asset signalé"},"detail":{"type":"string","description":"version ou paquet trouvé, ou ce qui manque pour conclure"},"evidence":{"type":"array","items":{"type":"string"},"description":"preuve du test déterminant d'abord, ex: [\"E012\"]"}},"required":["cve","asset","asset_type","status","detail","evidence"]}`)
+	return json.RawMessage(`{"type":"object","properties":{"cve":{"type":"string"},"asset":{"type":"string","description":"ex: k8s-prod/prod/web/web-7d9f/app ou vm-prod/web1"},"asset_type":{"type":"string","enum":["host","workload","image","service"]},"status":{"type":"string","enum":["clean","vulnerable","compromised","unknown"]},"os":{"type":"string","description":"ID VERSION_ID VERSION_CODENAME de /etc/os-release, ex: ubuntu 22.04 jammy"},"exposure":{"type":"string","enum":["exposed","limited","neutralized","unmeasured"],"description":"obligatoire pour vulnerable ou compromised"},"conditions":{"type":"string","description":"prérequis d'exploitation mesurés sur cet actif ; obligatoire pour vulnerable ou compromised"},"traces":{"type":"string","enum":["none_found","suspected","not_searchable"],"description":"pour vulnerable, quand la fiche publie des indicateurs : résultat de leur recherche"},"traces_detail":{"type":"string","description":"indicateurs et journaux examinés et période couverte, ce qui manque pour trancher, ou ce qui empêche la recherche"},"traces_evidence":{"type":"array","items":{"type":"string"},"description":"sorties de la recherche des indicateurs, ex: [\"E031\"]"},"traces_excerpt":{"type":"string","description":"pour suspected ou compromised : l'élément trouvé, recopié tel quel d'une sortie de traces_evidence"},"runs_on":{"type":"array","items":{"type":"string"},"description":"pour un workload et un composant de l'hôte : les hôtes qui l'exécutent, avec leur asset signalé"},"detail":{"type":"string","description":"version ou paquet trouvé, ou ce qui manque pour conclure"},"evidence":{"type":"array","items":{"type":"string"},"description":"preuve du test déterminant d'abord, ex: [\"E012\"]"}},"required":["cve","asset","asset_type","status","detail","evidence"]}`)
 }
 
 func (t reportTool) Call(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -561,6 +589,10 @@ func (t reportTool) Call(ctx context.Context, raw json.RawMessage) (string, erro
 		OS         string           `json:"os"`
 		Exposure   string           `json:"exposure"`
 		Conditions string           `json:"conditions"`
+		Traces     string           `json:"traces"`
+		TraceInfo  string           `json:"traces_detail"`
+		TraceProof tools.StringList `json:"traces_evidence"`
+		Excerpt    string           `json:"traces_excerpt"`
 		RunsOn     tools.StringList `json:"runs_on"`
 		Detail     string           `json:"detail"`
 		Evidence   tools.StringList `json:"evidence"`
@@ -609,9 +641,13 @@ func (t reportTool) Call(ctx context.Context, raw json.RawMessage) (string, erro
 		t.s.mu.Unlock()
 		return "", err
 	}
+	if err = t.s.checkTraces(id, f, a.Traces, oneLine(a.TraceInfo), a.TraceProof, oneLine(a.Excerpt)); err != nil {
+		t.s.mu.Unlock()
+		return "", err
+	}
 	for i, old := range t.s.findings {
 		if old.CVE == id && strings.EqualFold(old.Asset, asset) {
-			if old.Status == f.Status && old.Detail == f.Detail && old.Exposure == f.Exposure && old.Conditions == f.Conditions && old.OS == f.OS {
+			if old.Status == f.Status && old.Detail == f.Detail && old.Exposure == f.Exposure && old.Conditions == f.Conditions && old.OS == f.OS && old.Traces == f.Traces && old.TraceInfo == f.TraceInfo && old.Excerpt == f.Excerpt && slices.Equal(old.TraceProof, f.TraceProof) {
 				t.s.mu.Unlock()
 				return fmt.Sprintf("statut déjà signalé par %s : poursuis ta tâche", old.Task), nil
 			}
@@ -681,6 +717,53 @@ func (s *Store) checkHost(id, status, kind string, runsOn []string) ([]string, e
 	return hosts, nil
 }
 
+func (s *Store) checkTraces(id string, f *Finding, traces, info string, proof []string, excerpt string) error {
+	switch f.Status {
+	case Compromised:
+		traces = TracesFound
+	case Vulnerable:
+		i := slices.IndexFunc(s.advisories, func(a *Advisory) bool { return a.CVE == id })
+		if i < 0 {
+			return nil
+		}
+		adv := s.advisories[i]
+		if adv.Host && f.Type == AssetWork {
+			return nil
+		}
+		if len(adv.IOCs) == 0 {
+			f.Traces = TracesNoIOC
+			return nil
+		}
+		if !slices.Contains(agentTraces, traces) {
+			return errors.New("traces requis pour un actif vulnerable : la fiche publie des indicateurs ; cherche-les sur cet actif, puis " + tracesRule)
+		}
+		if info == "" {
+			return errors.New("traces_detail requis : indicateurs et journaux examinés et période qu'ils couvrent, ce qui manque pour trancher, ou ce qui empêche la recherche")
+		}
+	default:
+		return nil
+	}
+	ids, err := s.checkEvidence(proof, traces != TracesFound)
+	if err != nil {
+		return fmt.Errorf("traces_evidence : %w", err)
+	}
+	if traces == TracesFound && len(ids) == 0 {
+		ids = f.Evidence
+	}
+	if traces == TracesFound || traces == TracesSuspect {
+		if excerpt == "" {
+			return errors.New("traces_excerpt requis : " + excerptRule)
+		}
+		if !slices.ContainsFunc(ids, func(id string) bool { return s.ev.Contains(id, excerpt) }) {
+			return fmt.Errorf("traces_excerpt introuvable dans %s : recopie l'élément trouvé tel qu'il figure dans la sortie", strings.Join(ids, ""))
+		}
+	} else {
+		excerpt = ""
+	}
+	f.Traces, f.TraceInfo, f.TraceProof, f.Excerpt = traces, info, ids, excerpt
+	return nil
+}
+
 func (f *Finding) withHosts() string {
 	if len(f.RunsOn) == 0 {
 		return f.Detail
@@ -699,11 +782,27 @@ func (f *Finding) line() string {
 	if f.Exposure != "" {
 		s += " ; exposition " + f.Exposure + " : " + f.Conditions
 	}
+	if f.Traces != "" {
+		s += " ; traces " + f.Traces
+		if f.TraceInfo != "" {
+			s += " : " + f.TraceInfo
+		}
+		if f.Excerpt != "" {
+			s += " ; extrait : « " + f.Excerpt + " »"
+		}
+		s += " " + strings.Join(f.TraceProof, "")
+	}
 	return s + " " + strings.Join(f.Evidence, "")
 }
 
 func (f *Finding) display() string {
 	s := fmt.Sprintf("%s %s · %s : %s %s", f.Icon(), f.CVE, f.Asset, f.withHosts(), strings.Join(f.Evidence, ""))
+	if f.Traces != "" && f.Traces != TracesFound {
+		s += " · " + i18n.T("cve.tr."+f.Traces)
+	}
+	if f.Excerpt != "" {
+		s += " · « " + shorten(f.Excerpt, maxDetail) + " » " + strings.Join(f.TraceProof, "")
+	}
 	if f.Previous != "" && f.Previous != f.Status {
 		s += i18n.T("cve.previous", Icon(f.Previous))
 	}
@@ -714,14 +813,25 @@ const MeasureFiche = "les faits (composant, versions, point d'entrée, condition
 
 const ExposureFiche = "prérequis d'exploitation, en commençant par le point d'entrée que décrivent l'éditeur ou la CNA (service, rôle, module ou configuration qui reçoit l'attaque, d'après leurs analyses et FAQ), puis accès réseau et authentification ; jamais le seul nom du composant touché ni un « accès réseau » sans point d'entrée"
 
+const TracesFiche = "iocs : les indicateurs de compromission et traces d'exploitation que publient les sources (empreintes, chemins de fichiers déposés, motifs de requêtes ou de journaux, domaines et IP contactés, persistance), tels qu'elles les donnent ; vide si aucune n'en publie, sans en déduire du mécanisme de la faille ; ioc_commands : commandes de lecture, une ligne chacune, qui cherchent ces indicateurs sur un actif (motifs dans les journaux du point d'entrée, présence et empreinte des fichiers, tâches planifiées, services et comptes ajoutés) ; leur méthode vient de ta connaissance technique du composant (emplacement de ses journaux, rotation comprise) et n'est jamais attribuée à une source ; vide sans indicateur"
+
+const tracesRule = "none_found si les indicateurs de la fiche ont été cherchés sans résultat, en précisant la période couverte par les journaux examinés ; not_searchable si la recherche est impossible (journaux absents ou purgés, accès refusé), avec la raison ; suspected si un élément correspond à un indicateur sans le confirmer (requête vers le point d'entrée sans preuve de son succès, fichier au chemin attendu dont l'empreinte n'est pas vérifiable), avec ce qui manque pour trancher ; un indicateur confirmé fait passer l'actif en compromised"
+
+const excerptRule = "pour suspected et compromised, traces_excerpt : l'élément trouvé (ligne de journal, chemin et empreinte, connexion, entrée de persistance), recopié tel quel d'une sortie citée dans traces_evidence (pour compromised, à défaut, dans evidence) ; clotr vérifie qu'il y figure et le montre comme preuve"
+
 const exposureRule = "exposed si les prérequis d'exploitation de la fiche sont réunis (point d'entrée de la fiche actif et joignable) ; limited si le point d'entrée de la fiche est actif mais son accès est restreint (réseau interne seulement, authentification requise, service non publié) ; neutralized si le point d'entrée de la fiche est absent ou désactivé par la configuration actuelle (service ou rôle non installé ou arrêté et désactivé, module non chargé ou non compilé, option ou directive absente, composant jamais exécuté) : non exploitable en l'état, exploitable si la configuration change ; unmeasured seulement si les prérequis ne peuvent pas être mesurés (outil indisponible, accès refusé), avec la raison dans conditions, jamais pour une mesure pas encore faite"
 
 func (f Finding) Icon() string {
+	if f.Status == Vulnerable && f.Traces == TracesSuspect {
+		return SuspectIcon
+	}
 	if f.Status == Vulnerable {
 		return ExposureIcon(f.Exposure)
 	}
 	return Icon(f.Status)
 }
+
+const SuspectIcon = "☣️"
 
 func ExposureIcon(exposure string) string {
 	switch exposure {
