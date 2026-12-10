@@ -867,6 +867,7 @@ type sshLogin struct {
 	hint      string
 	passEnv   string
 	passVault string
+	own       bool
 }
 
 func (l *sshLogin) detail(ctx context.Context) context.Context {
@@ -874,7 +875,7 @@ func (l *sshLogin) detail(ctx context.Context) context.Context {
 }
 
 func (l *sshLogin) password(ctx context.Context) (string, error) {
-	if p, ok := l.in.creds[l.in.sshName]; ok {
+	if p, ok := l.in.creds[l.in.sshName]; ok && !l.own {
 		return p.Pass, nil
 	}
 	p, err := creds.ResolveUser(l.detail(ctx), l.user, l.passEnv, l.passVault, l.label)
@@ -886,7 +887,7 @@ func (l *sshLogin) forget() {
 }
 
 func (l *sshLogin) reject(pass string) {
-	if _, fixed := l.in.creds[l.in.sshName]; fixed {
+	if _, fixed := l.in.creds[l.in.sshName]; fixed && !l.own {
 		return
 	}
 	creds.Reject(l.label, l.user, pass, i18n.T("creds.refused_ssh", l.user, l.host))
@@ -901,6 +902,9 @@ func (in *Instance) sshEndpoint(ctx context.Context, t *Target, h *Host) (ssh.En
 	}
 	o := in.conns[in.sshName]
 	pick := func(attr, opt string) string {
+		if v := h.Attrs[attr]; v != "" {
+			return v
+		}
 		if v := t.Attrs[attr]; v != "" {
 			return v
 		}
@@ -919,13 +923,19 @@ func (in *Instance) sshEndpoint(ctx context.Context, t *Target, h *Host) (ssh.En
 		ep.User = in.vaultUser(ctx, ep.KeyVault)
 	}
 	a := o.sub("auth")
-	if len(a) == 0 {
+	hostEnv, hostVault := h.Attrs["password_env"], h.Attrs["password_vault"]
+	own := hostEnv != "" || hostVault != ""
+	if len(a) == 0 && !own {
 		return ep, nil, nil
 	}
 	l := &sshLogin{in: in, label: in.Name + " (" + defaultStr(a.str("label"), "SSH") + ")", user: ep.User, host: hostLabel(h.Name, host), hint: a.str("hint"), passEnv: a.str("password_env"), passVault: a.str("password_vault")}
+	if own {
+		l.label = in.Name + " (" + defaultStr(a.str("label"), "SSH") + ", " + defaultStr(h.Name, host) + ")"
+		l.passEnv, l.passVault, l.own = hostEnv, hostVault, true
+	}
 	if l.user == "" {
 		p, ok := in.creds[in.sshName]
-		if !ok {
+		if !ok || own {
 			if p, err = creds.ResolveRefs(l.detail(ctx), a.str("user_env"), a.str("user_vault"), l.passEnv, l.passVault, l.label); err != nil {
 				return ssh.Endpoint{}, nil, err
 			}

@@ -853,6 +853,41 @@ targets:
 	}
 }
 
+func TestSSHEndpointHostOverride(t *testing.T) {
+	t.Setenv("I_PASS", "commun")
+	t.Setenv("WEB2_PASS", "propre")
+	tpl := writeTemplate(t, `name: x
+connectors:
+  ssh: {driver: ssh, user: ops, auth: {password_env: I_PASS}}
+tools:
+  - kind: ssh_tail
+ssh_paths: {allow: [/var/log/**]}
+targets:
+  - {kind: hosts, name: t}
+`, "")
+	in, err := NewInstance("i", tpl, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	tg := &Target{Attrs: map[string]string{"ssh_port": "2222"}}
+	ep, _, err := in.sshEndpoint(ctx, tg, &Host{Name: "web1.example.test"})
+	if err != nil || ep.User != "ops" || ep.Port != 2222 {
+		t.Fatalf("valeurs de l'instance et de la cible: %+v %v", ep, err)
+	}
+	if p, err := ep.Password(ctx); err != nil || p != "commun" {
+		t.Fatalf("mot de passe de l'instance: %q %v", p, err)
+	}
+	ep, l, err := in.sshEndpoint(ctx, tg, &Host{Name: "web2.example.test", Attrs: map[string]string{"ssh_user": "admin", "ssh_port": "22", "password_env": "WEB2_PASS"}})
+	if err != nil || ep.User != "admin" || ep.Port != 22 || !strings.Contains(l.label, "web2.example.test") {
+		t.Fatalf("surcharge de l'hôte: %+v %v", ep, err)
+	}
+	in.creds[in.sshName] = creds.Pair{Pass: "fixe"}
+	if p, err := ep.Password(ctx); err != nil || p != "propre" {
+		t.Fatalf("mot de passe de l'hôte: %q %v", p, err)
+	}
+}
+
 func TestResolveOutput(t *testing.T) {
 	out := "192.0.2.10      STREAM lb.example.net\n192.0.2.10      DGRAM  \n192.0.2.10      RAW    \n2001:db8::1     STREAM \n--- exit 0\n--- resolv.conf\nnameserver 10.0.0.53\nsearch example.test\n"
 	got := resolveOutput("app.example.com", &Host{Name: "web1.example.test", IP: "10.0.0.7"}, out)

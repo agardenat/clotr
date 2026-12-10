@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.105.0] - 2026-12-10
+- Ajout : `attrs` d'un hôte de cible SSH (`ssh_user`, `ssh_port`, `ssh_key_vault`, `ssh_key_field`, `password_vault`, `password_env`) prioritaires sur la cible et le connecteur ; mot de passe propre à l'hôte mis en cache sous son propre libellé.
+
 ## [0.104.0] - 2026-12-09
 - Ajout : `platforms` des templates (linux, windows, macos, other), systèmes analysés ; `clotr clients --json` donne par client l'union des `platforms` de ses instances actives.
 - Modification : `ssh_paths` exigé seulement avec un outil de fichiers (`ssh_list`, `ssh_read`, `ssh_tail`, `ssh_grep`, `ssh_disk`, `log_stats`) ou s'il est déclaré.

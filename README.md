@@ -171,6 +171,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 - Outils `kind: mcp` publiés depuis un serveur MCP.
 - Activation d'une instance au premier appel, proposée seulement si la demande la cite.
 - Identifiants par variable, Vault ou saisie, demandés avant les tâches.
+- Hôte SSH d'une cible : `attrs` `ssh_user`, `ssh_port`, `ssh_key_vault`, `ssh_key_field`, `password_vault`, `password_env` à la place de ceux de la cible et du connecteur.
 - `checklist`, `modes`, `keywords`, `companions`, `hints`, `min_version`, `architecture`.
 - Kinds `startup` (`git.sync`), `tickets`, `secrets`, `document`, `diagram`.
 - `platforms` : systèmes analysés par le template, repris par client dans `clotr clients --json`.
