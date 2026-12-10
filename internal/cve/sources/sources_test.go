@@ -26,6 +26,9 @@ var fixtureRe = []struct {
 	{regexp.MustCompile(`securitydata/cve/(.+)\.json$`), "redhat"},
 	{regexp.MustCompile(`ubuntu\.com/security/cves/(.+)\.json$`), "ubuntu"},
 	{regexp.MustCompile(`api\.osv\.dev/v1/vulns/DEBIAN-(.+)$`), "osvdeb"},
+	{regexp.MustCompile(`api\.msrc\.microsoft\.com/sug/v2\.0/en-US/vulnerability/(.+)$`), "msrc"},
+	{regexp.MustCompile(`affectedProduct\?\$filter=cveNumber%20eq%20%27(CVE-[0-9-]+)%27$`), "msrckb"},
+	{regexp.MustCompile(`affectedProduct\?\$filter=cveNumber%20eq%20%27(CVE-[0-9-]+%27&\$skip=\d+)$`), "msrckb"},
 }
 
 func fixtures(t *testing.T, calls *[]string, fail map[string]int) Getter {
@@ -45,7 +48,11 @@ func fixtures(t *testing.T, calls *[]string, fail map[string]int) Getter {
 		}
 		for _, f := range fixtureRe {
 			if m := f.re.FindStringSubmatch(url); m != nil {
-				b, err := os.ReadFile(filepath.Join("testdata", f.prefix+"-"+m[1]+".json"))
+				id, page, _ := strings.Cut(m[1], "%27&$skip=")
+				if page != "" {
+					id += "-" + page
+				}
+				b, err := os.ReadFile(filepath.Join("testdata", f.prefix+"-"+id+".json"))
 				if err != nil {
 					if f.prefix == "epss" {
 						b, _ = os.ReadFile("testdata/epss-none.json")
@@ -273,5 +280,45 @@ func TestSplitNEVR(t *testing.T) {
 	}
 	if _, _, ok := SplitNEVR("python39:3.9-8090020230922213827.7484f1d1"); ok {
 		t.Fatalf("module accepté")
+	}
+}
+
+func TestCollectMSRC(t *testing.T) {
+	var calls []string
+	n := 0
+	f := client(t, &calls, nil).Collect(context.Background(), "CVE-2026-142748", recorder(&n))
+	var names []string
+	for _, s := range f.Sources {
+		names = append(names, s.Name+":"+s.State)
+	}
+	if !slices.Contains(names, "msrc:ok") || !slices.Contains(names, "msrc-kb:ok") || f.Assigner != "microsoft" {
+		t.Fatalf("sources %v, CNA %q", names, f.Assigner)
+	}
+	if !slices.ContainsFunc(f.Statements, func(x Text) bool {
+		return x.Source == "Microsoft" && strings.Contains(x.Text, "ASP.NET application running on .NET Framework that allows runtime compilation") && !strings.Contains(x.Text, "<p>")
+	}) {
+		t.Fatalf("FAQ de l'éditeur absente : %+v", f.Statements)
+	}
+	if !slices.ContainsFunc(f.Mitigations, func(x Text) bool {
+		return x.Source == "Microsoft" && strings.HasPrefix(x.Text, "Disable runtime compilation")
+	}) {
+		t.Fatalf("contournement de l'éditeur absent : %+v", f.Mitigations)
+	}
+	want := Fix{Distro: MSRCKB, Release: "Windows Server 2022", Package: "Microsoft .NET Framework 3.5 AND 4.8", Version: "2.0.50727.9192 AND 4.8.4813.0", State: FixFixed, Advisory: "KB5137287", Note: "Security Update"}
+	if !slices.Contains(f.Fixes, want) {
+		t.Fatalf("KB Windows Server 2022 absent : %+v", f.Fixes)
+	}
+	if !slices.ContainsFunc(f.Fixes, func(x Fix) bool { return x.Release == "Windows 10 version 1607" && x.Advisory == "KB5134786" }) {
+		t.Fatalf("page suivante non lue : %+v", f.Fixes)
+	}
+	if !slices.ContainsFunc(f.References, func(r Ref) bool {
+		return r.URL == "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748" && r.Tags == "vendor-advisory, patch" && r.Source == "CNA microsoft"
+	}) || !slices.ContainsFunc(f.References, func(r Ref) bool { return strings.Contains(r.URL, "iis-aspnet") && r.Source == "CVE Program Container" }) {
+		t.Fatalf("références : %+v", f.References)
+	}
+	var calls2 []string
+	client(t, &calls2, nil).Collect(context.Background(), "CVE-2024-6387", recorder(&n))
+	if slices.ContainsFunc(calls2, func(u string) bool { return strings.Contains(u, "msrc") }) {
+		t.Fatalf("MSRC interrogé pour une CVE hors CNA Microsoft : %v", calls2)
 	}
 }

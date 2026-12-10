@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.106.0] - 2026-12-10
+- Ajout : source CVE Microsoft MSRC pour les CVE dont Microsoft est la CNA : FAQ (conditions d'exploitation) en analyses de l'éditeur, contournements, KB et build corrigé par version de Windows dans le tableau des distributions.
+- Ajout : références de l'enregistrement CVE (CNA et ADP) jointes aux faits et listées dans la fiche.
+- Modification : exposition de la fiche = point d'entrée décrit par l'éditeur ou la CNA ; planification et `cve_report` mesurent ce point d'entrée, `neutralized` s'il est absent ou désactivé.
+
 ## [0.105.0] - 2026-12-10
 - Ajout : `attrs` d'un hôte de cible SSH (`ssh_user`, `ssh_port`, `ssh_key_vault`, `ssh_key_field`, `password_vault`, `password_env`) prioritaires sur la cible et le connecteur ; mot de passe propre à l'hôte mis en cache sous son propre libellé.
 

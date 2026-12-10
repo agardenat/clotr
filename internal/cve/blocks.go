@@ -263,6 +263,16 @@ func (s *Store) fiche(id string, adv *Advisory, finds []Finding) string {
 	}
 	h(i18n.R("cve.h.remediation"))
 	b.WriteString(orDash(adv.Remediation) + "\n")
+	if f != nil && len(f.References) > 0 {
+		h(i18n.R("cve.h.references"))
+		for _, r := range f.References {
+			name := r.Name
+			if name == "" {
+				name = r.URL
+			}
+			fmt.Fprintf(&b, "- [%s](%s) — %s%s\n", cell(name), r.URL, r.Source, textEvidence(f, r.Source))
+		}
+	}
 	return strings.TrimRight(b.String(), "\n")
 }
 
@@ -300,6 +310,8 @@ func sourceName(label string) string {
 		return sources.GitHub
 	case label == "NVD":
 		return sources.NVD
+	case strings.HasPrefix(label, "Microsoft"):
+		return sources.MSRC
 	}
 	return sources.CVEOrg
 }
@@ -436,6 +448,9 @@ func osMatch(osName string, x sources.Fix) bool {
 		return x.Distro == sources.Ubuntu && codename != "" && x.Release == codename
 	case family == "debian":
 		return x.Distro == sources.Debian && major != "" && x.Release == "Debian "+major
+	case family == "windows":
+		base, _, _ := strings.Cut(strings.ToLower(x.Release), " (")
+		return x.Distro == sources.MSRCKB && strings.HasPrefix(strings.Join(fields, " ")+" ", strings.TrimSpace(base)+" ")
 	}
 	return false
 }
@@ -457,7 +472,7 @@ func fixesTable(f *sources.Facts, finds []Finding) string {
 			return !slices.ContainsFunc(seen, func(o string) bool { return osMatch(o, x) })
 		})
 		var ev []string
-		for _, name := range sources.Distros {
+		for _, name := range append(slices.Clone(sources.Distros), sources.MSRCKB) {
 			if e := evidenceOf(f, name); e != "" {
 				ev = append(ev, e)
 			}

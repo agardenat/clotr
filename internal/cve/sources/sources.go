@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -51,6 +52,8 @@ var urls = map[string]string{
 	RedHat: "https://access.redhat.com/hydra/rest/securitydata/cve/%s.json",
 	Ubuntu: "https://ubuntu.com/security/cves/%s.json",
 	Debian: "https://api.osv.dev/v1/vulns/DEBIAN-%s",
+	MSRC:   "https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability/%s",
+	MSRCKB: "https://api.msrc.microsoft.com/sug/v2.0/en-US/affectedProduct?$filter=cveNumber%%20eq%%20%%27%s%%27",
 }
 
 const ghsaURL = "https://api.github.com/advisories/%s"
@@ -152,6 +155,12 @@ func (c *Client) Collect(ctx context.Context, id string, record Record) *Facts {
 		}
 		f.Sources = append(f.Sources, c.collectOne(ctx, name, cve, f, record))
 	}
+	for _, name := range vendorSources[f.Assigner] {
+		if ctx.Err() != nil {
+			return f
+		}
+		f.Sources = append(f.Sources, c.collectOne(ctx, name, cve, f, record))
+	}
 	return f
 }
 
@@ -160,6 +169,19 @@ func (c *Client) collectOne(ctx context.Context, name, cve string, f *Facts, rec
 		return c.collectKEV(ctx, cve, f, record)
 	}
 	url := fmt.Sprintf(urls[name], cve)
+	if name == MSRCKB {
+		src, part, body := c.collectPaged(ctx, name, url)
+		var err error
+		if src.Error != "" {
+			err = errors.New(src.Error)
+		}
+		src.Evidence = record(name, url, body, err)
+		if part != nil {
+			src.Hash = part.hash()
+			f.merge(part)
+		}
+		return src
+	}
 	r := c.fetch(ctx, url)
 	src := Source{Name: name, URL: url}
 	part, state, err := c.parse(name, r)

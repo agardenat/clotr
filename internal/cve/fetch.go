@@ -180,6 +180,10 @@ func sourceLabel(name string) string {
 		return "Ubuntu"
 	case sources.Debian:
 		return "Debian"
+	case sources.MSRC:
+		return "Microsoft MSRC"
+	case sources.MSRCKB:
+		return "Microsoft MSRC (KB)"
 	}
 	return name
 }
@@ -237,7 +241,17 @@ func (s *Store) Brief() string {
 			line("contournement "+m.Source, m.Text)
 		}
 		for _, st := range f.Statements {
-			line("note "+st.Source, st.Text)
+			line("analyse "+st.Source, st.Text)
+		}
+		for _, r := range f.References {
+			ref := r.URL
+			if r.Name != "" {
+				ref = r.Name + " " + ref
+			}
+			if r.Tags != "" {
+				ref += " (" + r.Tags + ")"
+			}
+			line("référence "+r.Source, ref)
 		}
 		if cmds := f.Commands(); len(cmds) > 0 {
 			line("commandes de détection générées", "`"+strings.Join(cmds, "` ; `")+"`")

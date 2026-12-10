@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -17,6 +18,8 @@ var parsers = map[string]func([]byte) (*Facts, error){
 	RedHat: parseRedHat,
 	Ubuntu: parseUbuntu,
 	Debian: parseDebian,
+	MSRC:   parseMSRC,
+	MSRCKB: parseMSRCProducts,
 }
 
 var cweRe = regexp.MustCompile(`CWE-\d+`)
@@ -119,10 +122,12 @@ func parseCVEOrg(body []byte) (*Facts, error) {
 					} `json:"versions"`
 				} `json:"affected"`
 				Workarounds []langText `json:"workarounds"`
+				References  []cveRef   `json:"references"`
 			} `json:"cna"`
 			ADP []struct {
-				Title   string `json:"title"`
-				Metrics []struct {
+				Title      string   `json:"title"`
+				References []cveRef `json:"references"`
+				Metrics    []struct {
 					V31   *cvssMetric `json:"cvssV3_1"`
 					Other struct {
 						Type    string `json:"type"`
@@ -138,7 +143,7 @@ func parseCVEOrg(body []byte) (*Facts, error) {
 		return nil, err
 	}
 	cna := r.Containers.CNA
-	f := &Facts{Title: oneLine(cna.Title), Description: english(cna.Descriptions), Published: dateOnly(r.Meta.Published)}
+	f := &Facts{Assigner: strings.ToLower(r.Meta.Assigner), Title: oneLine(cna.Title), Description: english(cna.Descriptions), Published: dateOnly(r.Meta.Published)}
 	if strings.EqualFold(r.Meta.State, "REJECTED") {
 		f.Title = "REJECTED"
 		f.Description = english(cna.Rejected)
@@ -190,7 +195,13 @@ func parseCVEOrg(body []byte) (*Facts, error) {
 	if w := english(cna.Workarounds); w != "" {
 		f.Mitigations = append(f.Mitigations, Text{Source: src, Text: w})
 	}
+	f.addRefs(src, cna.References)
 	for _, adp := range r.Containers.ADP {
+		label := "ADP"
+		if adp.Title != "" {
+			label = oneLine(adp.Title)
+		}
+		f.addRefs(label, adp.References)
 		for _, m := range adp.Metrics {
 			if s, ok := m.V31.score("CISA ADP"); ok {
 				f.Scores = append(f.Scores, s)
@@ -203,6 +214,22 @@ func parseCVEOrg(body []byte) (*Facts, error) {
 		}
 	}
 	return f, nil
+}
+
+type cveRef struct {
+	URL  string   `json:"url"`
+	Name string   `json:"name"`
+	Tags []string `json:"tags"`
+}
+
+func (f *Facts) addRefs(source string, refs []cveRef) {
+	for _, r := range refs {
+		u := strings.TrimSpace(r.URL)
+		if u == "" || slices.ContainsFunc(f.References, func(x Ref) bool { return x.URL == u }) {
+			continue
+		}
+		f.References = append(f.References, Ref{URL: u, Name: oneLine(r.Name), Tags: strings.Join(r.Tags, ", "), Source: source})
+	}
 }
 
 func dateOnly(s string) string {

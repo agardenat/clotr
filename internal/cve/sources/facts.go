@@ -10,6 +10,7 @@ import (
 type Facts struct {
 	ID          string    `json:"id"`
 	CVE         string    `json:"cve,omitempty"`
+	Assigner    string    `json:"assigner,omitempty"`
 	Title       string    `json:"title,omitempty"`
 	Description string    `json:"description,omitempty"`
 	Published   string    `json:"published,omitempty"`
@@ -25,6 +26,7 @@ type Facts struct {
 	Fixes       []Fix     `json:"fixes,omitempty"`
 	Mitigations []Text    `json:"mitigations,omitempty"`
 	Statements  []Text    `json:"statements,omitempty"`
+	References  []Ref     `json:"references,omitempty"`
 	Sources     []Source  `json:"sources,omitempty"`
 }
 
@@ -80,6 +82,13 @@ type Fix struct {
 type Text struct {
 	Source string `json:"source"`
 	Text   string `json:"text"`
+}
+
+type Ref struct {
+	URL    string `json:"url"`
+	Name   string `json:"name,omitempty"`
+	Tags   string `json:"tags,omitempty"`
+	Source string `json:"source"`
 }
 
 type Source struct {
@@ -162,6 +171,9 @@ func (f *Facts) merge(p *Facts) {
 	if f.CVE == "" && p.CVE != "" && p.CVE != f.ID {
 		f.CVE = p.CVE
 	}
+	if f.Assigner == "" {
+		f.Assigner = p.Assigner
+	}
 	if f.Title == "" {
 		f.Title = p.Title
 	}
@@ -189,6 +201,11 @@ func (f *Facts) merge(p *Facts) {
 	f.Fixes = addUniq(f.Fixes, p.Fixes...)
 	f.Mitigations = addText(f.Mitigations, p.Mitigations)
 	f.Statements = addText(f.Statements, p.Statements)
+	for _, r := range p.References {
+		if !slices.ContainsFunc(f.References, func(x Ref) bool { return x.URL == r.URL }) {
+			f.References = append(f.References, r)
+		}
+	}
 }
 
 func Changed(old, cur *Facts) (bool, []string) {
@@ -238,6 +255,8 @@ func Diff(old, cur *Facts) []string {
 	cmp("paquet", strs(old.Packages, Package.String), strs(cur.Packages, Package.String))
 	cmp("distribution", strs(old.Fixes, Fix.String), strs(cur.Fixes, Fix.String))
 	cmp("mitigation", strs(old.Mitigations, func(t Text) string { return t.Source }), strs(cur.Mitigations, func(t Text) string { return t.Source }))
+	cmp("analyse", strs(old.Statements, func(t Text) string { return t.Source + " : " + t.Text }), strs(cur.Statements, func(t Text) string { return t.Source + " : " + t.Text }))
+	cmp("référence", strs(old.References, func(r Ref) string { return r.URL }), strs(cur.References, func(r Ref) string { return r.URL }))
 	return out
 }
 

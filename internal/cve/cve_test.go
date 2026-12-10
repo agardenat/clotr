@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/agardenat/clotr/internal/cve/sources"
 	"slices"
 	"strings"
 	"sync"
@@ -469,5 +470,24 @@ type cardEvents struct {
 func (c *cardEvents) Emit(e progress.Event) {
 	if e.Card != nil {
 		c.card = e.Card
+	}
+}
+
+func TestWindowsKBMatch(t *testing.T) {
+	kb := sources.Fix{Distro: sources.MSRCKB, Release: "Windows Server 2019 (Server Core installation)", Package: "Microsoft .NET Framework 3.5 AND 4.8", Version: "4.8.4813.0", State: sources.FixFixed, Advisory: "KB5137281"}
+	for os, want := range map[string]bool{
+		"windows server 2019 10.0.17763.9487": true,
+		"Windows Server 2019":                 true,
+		"windows server 2022 21h2":            false,
+		"windows server 20190":                false,
+		"ubuntu 22.04 jammy":                  false,
+	} {
+		if got := osMatch(os, kb); got != want {
+			t.Errorf("osMatch(%q) = %v, attendu %v", os, got, want)
+		}
+	}
+	f := &sources.Facts{Fixes: []sources.Fix{kb}, Sources: []sources.Source{{Name: sources.MSRCKB, State: sources.StateOK, Evidence: "E011"}}}
+	if got := fixFor(f, Finding{OS: "windows server 2019 10.0.17763.9487"}); got != "4.8.4813.0 (KB5137281)" {
+		t.Fatalf("fixFor %q", got)
 	}
 }
