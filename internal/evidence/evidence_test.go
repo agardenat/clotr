@@ -179,3 +179,18 @@ func TestUnread(t *testing.T) {
 		}
 	}
 }
+
+func TestStoreWithoutDir(t *testing.T) {
+	s := Open("", 1)
+	id := s.Add("t0", "cve_source", `{"source":"reference"}`, "Hunt for exploitation: w3wp.exe spawning cmd.exe", nil)
+	out, err := s.Tool().Call(context.Background(), json.RawMessage(`{"id":"`+id+`"}`))
+	if err != nil || !strings.Contains(out, "w3wp.exe spawning cmd.exe") {
+		t.Fatalf("lecture sans répertoire: %q %v", out, err)
+	}
+	if !s.Contains(id, "w3wp.exe   spawning cmd.exe") || s.Contains(id, "absent") {
+		t.Fatal("Contains sans répertoire")
+	}
+	if _, err := os.Stat(id + ".txt"); err == nil {
+		t.Fatal("preuve écrite dans le répertoire courant")
+	}
+}

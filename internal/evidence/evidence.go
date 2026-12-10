@@ -32,6 +32,7 @@ type Store struct {
 	mu     sync.Mutex
 	n      int
 	items  map[string]Item
+	held   map[string][]byte
 	order  []string
 	prior  []string
 }
@@ -76,10 +77,19 @@ func (s *Store) Add(task, tool, args, output string, callErr error) string {
 	}
 	b.WriteString("---\n")
 	b.WriteString(output)
-	if err := os.MkdirAll(s.dir, 0o700); err == nil {
-		_ = os.WriteFile(it.File, []byte(b.String()), 0o600)
+	written := false
+	if s.dir != "" {
+		if err := os.MkdirAll(s.dir, 0o700); err == nil {
+			written = os.WriteFile(it.File, []byte(b.String()), 0o600) == nil
+		}
 	}
 	s.mu.Lock()
+	if !written {
+		if s.held == nil {
+			s.held = map[string][]byte{}
+		}
+		s.held[id] = []byte(b.String())
+	}
 	s.items[id] = it
 	s.order = append(s.order, id)
 	s.mu.Unlock()
@@ -153,12 +163,22 @@ func (s *Store) Contains(id, excerpt string) bool {
 	if !ok {
 		return false
 	}
-	data, err := os.ReadFile(it.File)
+	data, err := s.content(it)
 	if err != nil {
 		return false
 	}
 	want := strings.Join(strings.Fields(excerpt), " ")
 	return want != "" && strings.Contains(strings.Join(strings.Fields(string(data)), " "), want)
+}
+
+func (s *Store) content(it Item) ([]byte, error) {
+	s.mu.Lock()
+	data, ok := s.held[it.ID]
+	s.mu.Unlock()
+	if ok {
+		return data, nil
+	}
+	return os.ReadFile(it.File)
 }
 
 func (s *Store) Proven(text string) bool {

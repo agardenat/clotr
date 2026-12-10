@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -73,7 +72,7 @@ func (t searchTool) Call(_ context.Context, raw json.RawMessage) (string, error)
 			continue
 		}
 		if re != nil {
-			data, err := os.ReadFile(it.File)
+			data, err := t.s.content(it)
 			if err != nil || !re.Match(data) {
 				continue
 			}
@@ -134,7 +133,7 @@ func (t readTool) Call(_ context.Context, raw json.RawMessage) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("preuve %s inconnue dans ce run", id)
 	}
-	data, err := os.ReadFile(it.File)
+	data, err := t.s.content(it)
 	if err != nil {
 		return "", err
 	}
@@ -198,7 +197,7 @@ func (s *Store) Unread(read map[string]map[int]bool, raw string) bool {
 	if !ok {
 		return false
 	}
-	data, err := os.ReadFile(it.File)
+	data, err := s.content(it)
 	if err != nil {
 		return false
 	}
