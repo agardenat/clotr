@@ -405,7 +405,7 @@ func indicators(adv *Advisory) string {
 func legend() string {
 	var b strings.Builder
 	b.WriteString("> **" + i18n.R("cve.legend") + "**\n")
-	for _, k := range []string{"cvss", "vendor", "epss", "kev", "ssvc", "positives"} {
+	for _, k := range []string{"cvss", "vendor", "epss", "kev", "ssvc", "positives", "compromise"} {
 		b.WriteString(">\n> " + i18n.R("cve.legend."+k) + "\n")
 	}
 	return b.String()

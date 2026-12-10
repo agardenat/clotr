@@ -358,6 +358,9 @@ func TestSubjectsAndCompromise(t *testing.T) {
 	if !strings.Contains(verdict, "☠️ 1 compromised · ☣️ 1 possibly compromised · 🚨 1 vulnerable") || !strings.Contains(verdict, "Indicator search on the vulnerable assets: 1 no indicator found") || ia < 0 || ig < ia || ib < ig || !strings.Contains(pos, "- **Exploitation traces**: **no indicator found**: access.log du 2026-11-02 au 2026-12-10 ["+logs+"]") || !strings.Contains(pos, "- **Element found**: `\"GET /x HTTP/1.1\" 200`") || !strings.Contains(pos, "- **Exploitation traces**: **indicator found** ["+logs+"]\n- **Element found**: `/tmp/.x sha256 ab12`") {
 		t.Fatalf("blocs:\n%s\n%s", verdict, pos)
 	}
+	if !strings.Contains(fiche, "> **Compromise**: searched on each positive asset") || !strings.Contains(fiche, "☣️ possible compromise") {
+		t.Fatalf("légende sans compromission:\n%s", fiche)
+	}
 	if !strings.Contains(fiche, "**Indicator search commands**\n\n```sh\nls -la /tmp/.x\ngrep -rl evil.example /var/log\n```") {
 		t.Fatalf("fiche:\n%s", fiche)
 	}

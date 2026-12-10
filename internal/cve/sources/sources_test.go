@@ -392,7 +392,9 @@ func TestReadPages(t *testing.T) {
 	if !slices.Equal(got, want) || bodies[0] != "IOC : /tmp/.x" || !strings.Contains(pages[2].Error, "non textuel") || pages[1].Error != "HTTP 503" {
 		t.Fatalf("pages: %v %+v %q", got, pages, bodies)
 	}
-	if slices.ContainsFunc(calls, func(u string) bool { return strings.Contains(u, "msrc.") || strings.Contains(u, "known-exploited") || strings.HasPrefix(u, "ftp") }) {
+	if slices.ContainsFunc(calls, func(u string) bool {
+		return strings.Contains(u, "msrc.") || strings.Contains(u, "known-exploited") || strings.HasPrefix(u, "ftp")
+	}) {
 		t.Fatalf("source structurée ou URL non web lue: %v", calls)
 	}
 }

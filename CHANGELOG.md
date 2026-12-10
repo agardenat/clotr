@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.110.2] - 2026-12-10
+- Ajout : légende de la fiche CVE, icônes de compromission (☠️ compromis, ☣️ compromission possible) et portée de la recherche des indicateurs.
+
 ## [0.110.1] - 2026-12-10
 - Correction : `clotr cve`, preuves conservées en mémoire faute de répertoire de session : `evidence_read` échouait sur toutes les sources et pages lues, la fiche était rédigée sans leur détail.
 
