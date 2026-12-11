@@ -86,7 +86,7 @@ var (
 	identRe     = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 	paramTypes  = []string{"string", "url", "int", "bool", "env", "path", "enum", "list"}
 	itemTypes   = []string{"string", "url", "int", "bool", "path"}
-	drivers     = []string{"http", "ssh", "local", "shell", "mcp"}
+	drivers     = []string{"http", "ssh", "local", "shell", "mcp", "winrm"}
 	targetKinds = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 	envNameRe   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
@@ -185,6 +185,11 @@ func (t *Template) validate() error {
 		if c.Driver == "http" {
 			if err := checkHTTPOptions(options(c.Options)); err != nil {
 				fail(fmt.Sprintf("connectors.%s: %v", n, err))
+			}
+		}
+		if c.Driver == "winrm" {
+			if err := checkWinRMOptions(n, options(c.Options)); err != nil {
+				fail(err.Error())
 			}
 		}
 		if c.Driver == "mcp" {

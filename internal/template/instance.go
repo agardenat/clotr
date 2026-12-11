@@ -117,6 +117,8 @@ type Instance struct {
 	inv       *Inventory
 	invValue  starlark.Value
 	https     map[string]*httpConn
+	winrms    map[string]*winrmConn
+	winrmMock func(host, script string) (ssh.Result, error)
 	mcps      map[string]string
 	mcpTools  []string
 	mcpInline map[string]config.MCPServer
@@ -172,7 +174,7 @@ func NewInstance(name string, t *Template, given map[string]any) (*Instance, err
 	if err != nil {
 		return nil, fmt.Errorf("instance %s: %w", name, err)
 	}
-	in := &Instance{Name: name, T: t, params: params, conns: map[string]options{}, https: map[string]*httpConn{}, mcps: map[string]string{}, memo: map[string]*memoEntry{}, creds: map[string]creds.Pair{}, getenv: os.Getenv, readFile: os.ReadFile, realPath: filepath.EvalSymlinks, listDir: walkDir, now: time.Now, sleep: sleepCtx, gitSync: gitsync.Sync}
+	in := &Instance{Name: name, T: t, params: params, conns: map[string]options{}, https: map[string]*httpConn{}, winrms: map[string]*winrmConn{}, mcps: map[string]string{}, memo: map[string]*memoEntry{}, creds: map[string]creds.Pair{}, getenv: os.Getenv, readFile: os.ReadFile, realPath: filepath.EvalSymlinks, listDir: walkDir, now: time.Now, sleep: sleepCtx, gitSync: gitsync.Sync}
 	var rendered []string
 	for i, f := range t.Files {
 		r, err := Render(f, params)
@@ -217,10 +219,21 @@ func NewInstance(name string, t *Template, given map[string]any) (*Instance, err
 				return nil, fmt.Errorf("instance %s: connectors.%s: %w", name, cn, err)
 			}
 			in.mcps[cn] = server
+		case "winrm":
+			wc, err := newWinRMConn(cn, o)
+			if err != nil {
+				return nil, fmt.Errorf("instance %s: connectors.%s: %w", name, cn, err)
+			}
+			in.winrms[cn] = wc
 		case "ssh", "local", "shell":
 			in.sshName = cn
 			in.local = c.Driver == "local"
 			in.shell = c.Driver == "shell"
+		}
+	}
+	for _, cn := range sortedKeys(in.winrms) {
+		if in.sshName == "" {
+			return nil, fmt.Errorf("instance %s: %w", name, i18n.E("tpl.winrm.no_ssh", cn))
 		}
 	}
 	for _, cn := range sortedKeys(in.https) {
@@ -369,6 +382,16 @@ func (in *Instance) prepare(ctx context.Context, token bool) error {
 		} else {
 			p, err = creds.ResolveRefs(ctx, hc.auth.userEnv, hc.auth.userVault, hc.auth.passEnv, hc.auth.passVault, label)
 		}
+		if err != nil {
+			return err
+		}
+		in.creds[cn] = p
+	}
+	for _, cn := range sortedKeys(in.winrms) {
+		if _, ok := in.creds[cn]; ok || in.winrms[cn].authScheme != "ntlm" {
+			continue
+		}
+		p, err := in.winrmCreds(ctx, in.winrms[cn])
 		if err != nil {
 			return err
 		}

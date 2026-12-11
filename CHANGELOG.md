@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.111.0] - 2026-12-11
+- Ajout : driver de connecteur `winrm` (WS-Man) : requêtes envoyées par `curl -K -` sur l'hôte `via`, joint par le connecteur ssh, shell ou local ; URL, compte, mot de passe et corps sur l'entrée standard.
+- Ajout : `auth_scheme` `negotiate` (ticket Kerberos de la session sur `via`, aucun mot de passe envoyé) ou `ntlm` (compte du label, `user_prefix`).
+- Ajout : `winrm.powershell(host, script)` : script en clair sur l'entrée standard de `powershell.exe -Command -`, même analyse de lecture seule que `ssh.powershell`.
+- Ajout : schémas d'authentification proposés par le serveur cités dans l'erreur HTTP 401 ; hôte qui refuse des identifiants acceptés ailleurs écarté pour le run.
+- Ajout : harnais de test des templates, simulateur `winrm=`.
+
 ## [0.110.2] - 2026-12-10
 - Ajout : légende de la fiche CVE, icônes de compromission (☠️ compromis, ☣️ compromission possible) et portée de la recherche des indicateurs.
 

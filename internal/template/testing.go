@@ -108,9 +108,9 @@ func (h *testHarness) predeclared() starlark.StringDict {
 func (h *testHarness) newInstance(thread *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	name := "test"
 	var params, env, files, credsD, vaultD *starlark.Dict
-	var httpMock, sshMock, mcpMock, gitMock starlark.Value
+	var httpMock, sshMock, mcpMock, gitMock, winrmMock starlark.Value
 	var now, level, confirm string
-	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "name?", &name, "params?", &params, "http?", &httpMock, "ssh?", &sshMock, "mcp?", &mcpMock, "env?", &env, "files?", &files, "now?", &now, "creds?", &credsD, "access?", &level, "confirm?", &confirm, "vault?", &vaultD, "git?", &gitMock); err != nil {
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "name?", &name, "params?", &params, "http?", &httpMock, "ssh?", &sshMock, "mcp?", &mcpMock, "env?", &env, "files?", &files, "now?", &now, "creds?", &credsD, "access?", &level, "confirm?", &confirm, "vault?", &vaultD, "git?", &gitMock, "winrm?", &winrmMock); err != nil {
 		return nil, err
 	}
 	lvl, err := access.Parse(level)
@@ -178,6 +178,9 @@ func (h *testHarness) newInstance(thread *starlark.Thread, b *starlark.Builtin, 
 	in.sleep = func(context.Context, time.Duration) error { return nil }
 	in.transport = &mockTransport{ti: ti, mock: httpMock}
 	in.pool = &mockSSH{ti: ti, mock: sshMock}
+	in.winrmMock = func(host, script string) (ssh.Result, error) {
+		return ti.mockWinRM(winrmMock, host, script)
+	}
 	in.MCP = func(_ context.Context, server string) (MCPCaller, error) {
 		return &mockMCP{ti: ti, mock: mcpMock, server: server}, nil
 	}
@@ -191,6 +194,13 @@ func (h *testHarness) newInstance(thread *starlark.Thread, b *starlark.Builtin, 
 		if hc.auth == nil {
 			continue
 		}
+		p := creds.Pair{User: "user", Pass: "pass"}
+		if v, ok := given2[cn]; ok && len(v) == 2 {
+			p = creds.Pair{User: v[0], Pass: v[1]}
+		}
+		in.creds[cn] = p
+	}
+	for cn := range in.winrms {
 		p := creds.Pair{User: "user", Pass: "pass"}
 		if v, ok := given2[cn]; ok && len(v) == 2 {
 			p = creds.Pair{User: v[0], Pass: v[1]}
@@ -826,6 +836,40 @@ func (m *mockSSH) ExecInput(_ context.Context, e ssh.Endpoint, cmd, stdin string
 	}
 	if maxBytes > 0 && len(r.Stdout) > maxBytes {
 		r.Stdout, r.Truncated = r.Stdout[:maxBytes], true
+	}
+	return r, nil
+}
+
+func (ti *testInstance) mockWinRM(mock starlark.Value, host, script string) (ssh.Result, error) {
+	ti.mu.Lock()
+	ti.commands = append(ti.commands, map[string]any{"host": host, "command": script, "transport": "winrm"})
+	ti.mu.Unlock()
+	fn, ok := mock.(starlark.Callable)
+	if !ok {
+		return ssh.Result{}, i18n.E("tpl.test.winrm_mock")
+	}
+	th := &starlark.Thread{Name: "mock-winrm"}
+	th.SetMaxExecutionSteps(maxScriptSteps)
+	v, err := starlark.Call(th, fn, starlark.Tuple{starlark.String(host), starlark.String(script)}, nil)
+	if err != nil {
+		return ssh.Result{}, fmt.Errorf("mock winrm: %s", scriptTrace(err))
+	}
+	if s, ok := v.(starlark.String); ok {
+		return ssh.Result{Stdout: string(s)}, nil
+	}
+	g, err := fromStarlark(v)
+	if err != nil {
+		return ssh.Result{}, err
+	}
+	d, ok := g.(map[string]any)
+	if !ok {
+		return ssh.Result{}, i18n.E("tpl.test.winrm_mock")
+	}
+	r := ssh.Result{}
+	r.Stdout, _ = d["stdout"].(string)
+	r.Stderr, _ = d["stderr"].(string)
+	if x, ok := d["exit"].(int64); ok {
+		r.Exit = int(x)
 	}
 	return r, nil
 }
