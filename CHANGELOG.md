@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.112.1] - 2026-12-11
+- Correction : sessions du driver shell lancées par la même commande de passerelle (ex. `clara connect <rebond>`) ouvertes une à une jusqu'au shell de la passerelle ; le saut vers chaque hôte reste parallèle.
+
 ## [0.112.0] - 2026-12-11
 - Ajout : driver de connecteur `browser` : Chrome, Chromium ou Edge du poste sans fenêtre, profil temporaire supprimé à la fin du run, téléchargements refusés ; pages rendues avec leur JavaScript ; `allow` (domaines autorisés, `*.domaine`, plusieurs par entrée séparés par des virgules) vérifié sur l'URL demandée et l'URL finale.
 - Ajout : `browser.read(url, wait=, settle=)` : URL finale, statut HTTP, titre, texte, liens, `truncated`.

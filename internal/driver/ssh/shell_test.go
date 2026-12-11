@@ -4,6 +4,8 @@ package ssh
 
 import (
 	"context"
+	"errors"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -289,5 +291,39 @@ func TestShellPromptFollowedByNewline(t *testing.T) {
 	}
 	if len(asked) != 1 || !strings.Contains(asked[0], "reason for this connection") {
 		t.Fatalf("questions posées : %q", asked)
+	}
+}
+
+func TestShellGatewayOpenedOneAtATime(t *testing.T) {
+	dir := t.TempDir()
+	gw := `mkdir ` + dir + `/lock 2>/dev/null || touch ` + dir + `/parallel; sleep 0.5; rmdir ` + dir + `/lock; PS1='[u@h ~]$ ' exec sh -i`
+	var shells []*Shell
+	for range 2 {
+		s, err := NewShell(ShellOptions{Command: []string{"sh", "-c", gw}, MaxConns: 2, OpenTimeout: 20 * time.Second})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		shells = append(shells, s)
+	}
+	errs := make(chan error, 4)
+	for _, s := range shells {
+		for _, h := range []string{"vm1", "vm2"} {
+			go func() {
+				res, err := s.ExecInput(context.Background(), Endpoint{Host: h}, "echo ok", "", 1024)
+				if err == nil && res.Stdout != "ok\n" {
+					err = errors.New(res.Stdout)
+				}
+				errs <- err
+			}()
+		}
+	}
+	for range 4 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(dir + "/parallel"); err == nil {
+		t.Fatal("passerelle ouverte deux fois en même temps")
 	}
 }

@@ -164,6 +164,20 @@ type shellSession struct {
 	once   sync.Once
 }
 
+var gateways sync.Map
+
+func gatewayTurn(ctx context.Context, argv []string) (func(), error) {
+	v, _ := gateways.LoadOrStore(strings.Join(argv, "\x00"), make(chan struct{}, 1))
+	turn := v.(chan struct{})
+	select {
+	case turn <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	var once sync.Once
+	return func() { once.Do(func() { <-turn }) }, nil
+}
+
 func (s *Shell) start(ctx context.Context, host string) (*shellSession, error) {
 	short, _, _ := strings.Cut(host, ".")
 	user := s.opts.User
@@ -183,6 +197,11 @@ func (s *Shell) start(ctx context.Context, host string) (*shellSession, error) {
 	for i, a := range s.opts.Then {
 		then[i] = sub.Replace(a)
 	}
+	opened, err := gatewayTurn(ctx, argv)
+	if err != nil {
+		return nil, err
+	}
+	defer opened()
 	c := exec.Command(argv[0], argv[1:]...)
 	f, err := pty.StartWithSize(c, &pty.Winsize{Rows: 50, Cols: 250})
 	if err != nil {
@@ -193,7 +212,7 @@ func (s *Shell) start(ctx context.Context, host string) (*shellSession, error) {
 	ss := &shellSession{host: host, cmd: c, f: f, chunks: make(chan []byte, 256), wq: make(chan []byte, 64), done: make(chan struct{}), nonce: hex.EncodeToString(n)}
 	go ss.read()
 	go ss.writer()
-	if err := ss.handshake(ctx, s.opts, strings.Join(argv, " "), then); err != nil {
+	if err := ss.handshake(ctx, s.opts, strings.Join(argv, " "), then, opened); err != nil {
 		ss.close()
 		return nil, err
 	}
@@ -272,10 +291,14 @@ func (ss *shellSession) next() string {
 	return ss.nonce + "-" + strconv.Itoa(ss.seq)
 }
 
-func (ss *shellSession) handshake(ctx context.Context, o ShellOptions, label string, then []string) error {
+func (ss *shellSession) handshake(ctx context.Context, o ShellOptions, label string, then []string, opened func()) error {
 	deadline := time.Now().Add(o.OpenTimeout)
 	for i := 0; ; i++ {
-		if err := ss.waitReady(ctx, o, label, &deadline, i > 0); err != nil {
+		err := ss.waitReady(ctx, o, label, &deadline, i > 0)
+		if i == 0 {
+			opened()
+		}
+		if err != nil {
 			return err
 		}
 		if i == len(then) {
