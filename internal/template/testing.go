@@ -29,6 +29,7 @@ import (
 	"github.com/agardenat/clotr/internal/creds"
 	"github.com/agardenat/clotr/internal/driver/ssh"
 	"github.com/agardenat/clotr/internal/gitsync"
+	"github.com/agardenat/clotr/internal/headless"
 	"github.com/agardenat/clotr/internal/i18n"
 	"github.com/agardenat/clotr/internal/integrity"
 )
@@ -108,9 +109,9 @@ func (h *testHarness) predeclared() starlark.StringDict {
 func (h *testHarness) newInstance(thread *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	name := "test"
 	var params, env, files, credsD, vaultD *starlark.Dict
-	var httpMock, sshMock, mcpMock, gitMock, winrmMock starlark.Value
+	var httpMock, sshMock, mcpMock, gitMock, winrmMock, browserMock starlark.Value
 	var now, level, confirm string
-	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "name?", &name, "params?", &params, "http?", &httpMock, "ssh?", &sshMock, "mcp?", &mcpMock, "env?", &env, "files?", &files, "now?", &now, "creds?", &credsD, "access?", &level, "confirm?", &confirm, "vault?", &vaultD, "git?", &gitMock, "winrm?", &winrmMock); err != nil {
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "name?", &name, "params?", &params, "http?", &httpMock, "ssh?", &sshMock, "mcp?", &mcpMock, "env?", &env, "files?", &files, "now?", &now, "creds?", &credsD, "access?", &level, "confirm?", &confirm, "vault?", &vaultD, "git?", &gitMock, "winrm?", &winrmMock, "browser?", &browserMock); err != nil {
 		return nil, err
 	}
 	lvl, err := access.Parse(level)
@@ -180,6 +181,9 @@ func (h *testHarness) newInstance(thread *starlark.Thread, b *starlark.Builtin, 
 	in.pool = &mockSSH{ti: ti, mock: sshMock}
 	in.winrmMock = func(host, script string) (ssh.Result, error) {
 		return ti.mockWinRM(winrmMock, host, script)
+	}
+	in.browserMock = func(connector, url string) (headless.Page, error) {
+		return ti.mockBrowser(browserMock, connector, url)
 	}
 	in.MCP = func(_ context.Context, server string) (MCPCaller, error) {
 		return &mockMCP{ti: ti, mock: mcpMock, server: server}, nil
@@ -872,6 +876,50 @@ func (ti *testInstance) mockWinRM(mock starlark.Value, host, script string) (ssh
 		r.Exit = int(x)
 	}
 	return r, nil
+}
+
+func (ti *testInstance) mockBrowser(mock starlark.Value, connector, u string) (headless.Page, error) {
+	ti.mu.Lock()
+	ti.commands = append(ti.commands, map[string]any{"connector": connector, "url": u, "transport": "browser"})
+	ti.mu.Unlock()
+	fn, ok := mock.(starlark.Callable)
+	if !ok {
+		return headless.Page{}, i18n.E("tpl.test.browser_mock")
+	}
+	th := &starlark.Thread{Name: "mock-browser"}
+	th.SetMaxExecutionSteps(maxScriptSteps)
+	v, err := starlark.Call(th, fn, starlark.Tuple{starlark.String(u)}, nil)
+	if err != nil {
+		return headless.Page{}, fmt.Errorf("mock browser: %s", scriptTrace(err))
+	}
+	if s, ok := v.(starlark.String); ok {
+		return headless.Page{URL: u, Status: 200, Text: string(s)}, nil
+	}
+	g, err := fromStarlark(v)
+	if err != nil {
+		return headless.Page{}, err
+	}
+	d, ok := g.(map[string]any)
+	if !ok {
+		return headless.Page{}, i18n.E("tpl.test.browser_mock")
+	}
+	p := headless.Page{URL: u, Status: 200}
+	if s, ok := d["url"].(string); ok && s != "" {
+		p.URL = s
+	}
+	if x, ok := d["status"].(int64); ok {
+		p.Status = int(x)
+	}
+	p.Title, _ = d["title"].(string)
+	p.Text, _ = d["text"].(string)
+	links, _ := d["links"].([]any)
+	for _, l := range links {
+		m, _ := l.(map[string]any)
+		text, _ := m["text"].(string)
+		href, _ := m["href"].(string)
+		p.Links = append(p.Links, headless.Link{Text: text, Href: href})
+	}
+	return p, nil
 }
 
 func starlarkJSONAny(v any) ([]byte, error) {

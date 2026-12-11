@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.112.0] - 2026-12-11
+- Ajout : driver de connecteur `browser` : Chrome, Chromium ou Edge du poste sans fenêtre, profil temporaire supprimé à la fin du run, téléchargements refusés ; pages rendues avec leur JavaScript ; `allow` (domaines autorisés, `*.domaine`, plusieurs par entrée séparés par des virgules) vérifié sur l'URL demandée et l'URL finale.
+- Ajout : `browser.read(url, wait=, settle=)` : URL finale, statut HTTP, titre, texte, liens, `truncated`.
+- Ajout : `login` du connecteur `browser` (url, sélecteurs CSS user, next, password, submit, done ; shadow DOM compris) avec le compte de `auth` (variable, Vault ou source de secrets), connexion au premier accès et de nouveau quand le formulaire réapparaît ; refus signalé avec le message de la page.
+- Ajout : harnais de test des templates, simulateur `browser=`.
+- Correction : paramètre entier passé par `template.instance(params=…)` du harnais refusé.
+
 ## [0.111.0] - 2026-12-11
 - Ajout : driver de connecteur `winrm` (WS-Man) : requêtes envoyées par `curl -K -` sur l'hôte `via`, joint par le connecteur ssh, shell ou local ; URL, compte, mot de passe et corps sur l'entrée standard.
 - Ajout : `auth_scheme` `negotiate` (ticket Kerberos de la session sur `via`, aucun mot de passe envoyé) ou `ntlm` (compte du label, `user_prefix`).

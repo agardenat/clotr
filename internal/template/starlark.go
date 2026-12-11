@@ -61,7 +61,7 @@ const (
 	localLoading  = "clotr.loading"
 )
 
-var scriptPredeclared = []string{"http", "mcp", "ssh", "winrm", "jq", "json", "time", "math", "crypto", "vault", "base64", "file", "env", "parallel", "catch", "sprintf", "logstats", "redact", "instance", "tool", "struct", "re", "url", "compact_json", "yaml", "sleep", "drawio", "notice"}
+var scriptPredeclared = []string{"http", "mcp", "ssh", "winrm", "browser", "jq", "json", "time", "math", "crypto", "vault", "base64", "file", "env", "parallel", "catch", "sprintf", "logstats", "redact", "instance", "tool", "struct", "re", "url", "compact_json", "yaml", "sleep", "drawio", "notice"}
 
 func checkScript(t *Template) error {
 	known := func(name string) bool {
@@ -93,6 +93,7 @@ func (in *Instance) basePredeclared() starlark.StringDict {
 		"mcp":          in.mcpModule(),
 		"ssh":          in.sshModule(),
 		"winrm":        in.winrmModule(),
+		"browser":      in.browserModule(),
 		"jq":           starlark.NewBuiltin("jq", builtinJQ),
 		"json":         starjson.Module,
 		"time":         startime.Module,

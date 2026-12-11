@@ -164,11 +164,12 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 ### Templates
 
 - Cible décrite en YAML et Starlark, chargée depuis `templates.dir`.
-- Connecteurs `http`, `ssh`, `local`, `shell`, `mcp`, `winrm`.
+- Connecteurs `http`, `ssh`, `local`, `shell`, `mcp`, `winrm`, `browser`.
 - Primitives `http`, `ssh`, `mcp`, `jq`, `vault`, `crypto`, `file`, `drawio`, `parallel`, `sleep`, `notice` (ligne affichée pendant le run).
 - Outils génériques `ssh_list`, `ssh_read`, `ssh_tail`, `ssh_grep`, `ssh_disk`, `ssh_resolve`, `log_stats`, `ssh_exec`.
 - `ssh.powershell(host, script, prefix=[…])` : script PowerShell en clair sur un hôte Windows (OpenSSH, shell PowerShell par défaut) ou par une commande de rebond (`prefix`) ; analyse de lecture seule des pipelines de consultation (`Get-*` hors comptes et secrets, `Select-Object`, `Where-Object` sans bloc, `reg query`, `sc.exe query`…), le reste confirmé.
 - `winrm.powershell(host, script)` : même script par WinRM (connecteur `winrm`, curl sur un hôte de rebond, Kerberos ou NTLM).
+- `browser.read(url)` : page rendue par Chrome sans fenêtre (connecteur `browser`, domaines `allow`, connexion par formulaire avec le compte de `auth`).
 - Outils `kind: mcp` publiés depuis un serveur MCP.
 - Activation d'une instance au premier appel, proposée seulement si la demande la cite.
 - Identifiants par variable, Vault ou saisie, demandés avant les tâches.

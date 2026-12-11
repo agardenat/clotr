@@ -27,6 +27,7 @@ import (
 	"github.com/agardenat/clotr/internal/creds"
 	"github.com/agardenat/clotr/internal/driver/ssh"
 	"github.com/agardenat/clotr/internal/gitsync"
+	"github.com/agardenat/clotr/internal/headless"
 	"github.com/agardenat/clotr/internal/i18n"
 	"github.com/agardenat/clotr/internal/netx"
 	"github.com/agardenat/clotr/internal/pending"
@@ -113,27 +114,29 @@ type Instance struct {
 	vaultCache sync.Map
 	readVault  func(ctx context.Context, ref string) (string, error)
 
-	mu        sync.Mutex
-	inv       *Inventory
-	invValue  starlark.Value
-	https     map[string]*httpConn
-	winrms    map[string]*winrmConn
-	winrmMock func(host, script string) (ssh.Result, error)
-	mcps      map[string]string
-	mcpTools  []string
-	mcpInline map[string]config.MCPServer
-	sshName   string
-	local     bool
-	shell     bool
-	pool      sshExecutor
-	rules     *ssh.Rules
-	sudo      bool
-	execSudo  bool
-	sudoPass  map[string]bool
-	script    *script
-	memo      map[string]*memoEntry
-	loaded    map[string]*loadEntry
-	loadedSrc []byte
+	mu          sync.Mutex
+	inv         *Inventory
+	invValue    starlark.Value
+	https       map[string]*httpConn
+	winrms      map[string]*winrmConn
+	winrmMock   func(host, script string) (ssh.Result, error)
+	browsers    map[string]*browserConn
+	browserMock func(connector, url string) (headless.Page, error)
+	mcps        map[string]string
+	mcpTools    []string
+	mcpInline   map[string]config.MCPServer
+	sshName     string
+	local       bool
+	shell       bool
+	pool        sshExecutor
+	rules       *ssh.Rules
+	sudo        bool
+	execSudo    bool
+	sudoPass    map[string]bool
+	script      *script
+	memo        map[string]*memoEntry
+	loaded      map[string]*loadEntry
+	loadedSrc   []byte
 
 	getenv    func(string) string
 	readFile  func(string) ([]byte, error)
@@ -174,7 +177,7 @@ func NewInstance(name string, t *Template, given map[string]any) (*Instance, err
 	if err != nil {
 		return nil, fmt.Errorf("instance %s: %w", name, err)
 	}
-	in := &Instance{Name: name, T: t, params: params, conns: map[string]options{}, https: map[string]*httpConn{}, winrms: map[string]*winrmConn{}, mcps: map[string]string{}, memo: map[string]*memoEntry{}, creds: map[string]creds.Pair{}, getenv: os.Getenv, readFile: os.ReadFile, realPath: filepath.EvalSymlinks, listDir: walkDir, now: time.Now, sleep: sleepCtx, gitSync: gitsync.Sync}
+	in := &Instance{Name: name, T: t, params: params, conns: map[string]options{}, https: map[string]*httpConn{}, winrms: map[string]*winrmConn{}, browsers: map[string]*browserConn{}, mcps: map[string]string{}, memo: map[string]*memoEntry{}, creds: map[string]creds.Pair{}, getenv: os.Getenv, readFile: os.ReadFile, realPath: filepath.EvalSymlinks, listDir: walkDir, now: time.Now, sleep: sleepCtx, gitSync: gitsync.Sync}
 	var rendered []string
 	for i, f := range t.Files {
 		r, err := Render(f, params)
@@ -225,6 +228,12 @@ func NewInstance(name string, t *Template, given map[string]any) (*Instance, err
 				return nil, fmt.Errorf("instance %s: connectors.%s: %w", name, cn, err)
 			}
 			in.winrms[cn] = wc
+		case "browser":
+			bc, err := newBrowserConn(cn, o)
+			if err != nil {
+				return nil, fmt.Errorf("instance %s: connectors.%s: %w", name, cn, err)
+			}
+			in.browsers[cn] = bc
 		case "ssh", "local", "shell":
 			in.sshName = cn
 			in.local = c.Driver == "local"
@@ -392,6 +401,16 @@ func (in *Instance) prepare(ctx context.Context, token bool) error {
 			continue
 		}
 		p, err := in.winrmCreds(ctx, in.winrms[cn])
+		if err != nil {
+			return err
+		}
+		in.creds[cn] = p
+	}
+	for _, cn := range sortedKeys(in.browsers) {
+		if _, ok := in.creds[cn]; ok || in.browsers[cn].login == nil {
+			continue
+		}
+		p, err := in.browserCreds(ctx, in.browsers[cn])
 		if err != nil {
 			return err
 		}
@@ -1071,6 +1090,7 @@ func (in *Instance) Close() {
 	if in.pool != nil {
 		in.pool.Close()
 	}
+	in.closeBrowsers()
 }
 
 func (in *Instance) ToolPrefix() string {

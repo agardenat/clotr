@@ -107,6 +107,8 @@ func convert(name, typ string, v any, values []string) (any, error) {
 		switch n := v.(type) {
 		case int:
 			return n, nil
+		case int64:
+			return int(n), nil
 		case string:
 			if n == "" {
 				return "", nil
