@@ -431,6 +431,11 @@ func (in *Instance) prepareCredentials(ctx context.Context, token bool) error {
 	if err := in.prepare(ctx, token); err != nil {
 		return err
 	}
+	if !token {
+		if err := in.checkMCPHeaders(ctx); err != nil {
+			return err
+		}
+	}
 	if in.sshName == "" || in.local {
 		return nil
 	}

@@ -162,6 +162,8 @@ var runtimeMsgs = map[string]msg{
 	"vault.field_missing":     {"%s: field %q missing", "%s : champ %q absent"},
 	"web.api":                 {"web_search.api: %q is invalid (messages|responses)", "web_search.api : %q invalide (messages|responses)"},
 	"mcp.connect":             {"mcp %s: connection: %w", "mcp %s : connexion : %w"},
+	"mcp.header_vault":        {"mcp %s: header %s, secret %s: %w", "mcp %s : en-tête %s, secret %s : %w"},
+	"mcp.header_empty":        {"mcp %s: header %s, secret %s: empty value", "mcp %s : en-tête %s, secret %s : valeur vide"},
 	"mcp.not_exposed":         {"mcp %s: tool %q is not exposed (neither readOnlyHint nor allow, or denied)", "mcp %s : outil %q non exposé (ni readOnlyHint ni allow, ou refusé)"},
 	"mcp.oauth_unattended":    {"mcp %s: sign-in required and impossible without a terminal (%v); start clotr once from a terminal to sign in", "mcp %s : connexion requise et impossible sans terminal (%v) ; lancer clotr une fois depuis un terminal pour se connecter"},
 	"mcp.oauth_closed":        {"mcp %s: sign-in expired during the run (refresh refused); start clotr again to sign in at startup", "mcp %s : connexion expirée pendant le run (renouvellement refusé) ; relancer clotr pour se reconnecter au démarrage"},

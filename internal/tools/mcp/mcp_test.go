@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/agardenat/clotr/internal/config"
+	"github.com/agardenat/clotr/internal/creds"
 	"github.com/agardenat/clotr/internal/llm"
 )
 
@@ -131,7 +133,7 @@ func TestFetch(t *testing.T) {
 		t.Errorf("requête vers un autre hôte en http: %s", r.URL)
 	}))
 	defer other.Close()
-	s := &Server{cfg: config.MCPServer{Name: "docs", URL: own.URL + "/mcp", Headers: map[string]string{"Authorization": "Bearer k"}}}
+	s := &Server{cfg: config.MCPServer{Name: "docs", URL: own.URL + "/mcp"}, headers: map[string]string{"Authorization": "Bearer k"}}
 	data, err := s.Fetch(ctx, own.URL+"/files/report.docx?sig=1", 1024)
 	if err != nil || string(data) != "PKdata" {
 		t.Fatalf("même origine: %q %v", data, err)
@@ -233,5 +235,32 @@ func TestNoGateNoRetry(t *testing.T) {
 	defer s.Close()
 	if _, _, isErr, _ := s.CallExposed(ctx, "report", nil); !isErr || calls != 1 {
 		t.Fatalf("isErr=%v calls=%d", isErr, calls)
+	}
+}
+
+func TestHeadersVault(t *testing.T) {
+	t.Setenv("MCP_TEST_PLAIN", "plain")
+	read := creds.ReadVault
+	creds.ReadVault = func(_ context.Context, ref string) (string, error) {
+		switch ref {
+		case "kv/hub#api":
+			return "a$HOME-${MCP_TEST_PLAIN}\n", nil
+		case "kv/hub#empty":
+			return " ", nil
+		}
+		return "", errors.New("absent")
+	}
+	t.Cleanup(func() { creds.ReadVault = read })
+	ctx := context.Background()
+	cfg := config.MCPServer{Name: "hub", Headers: map[string]string{"X-Env": "${MCP_TEST_PLAIN}"}, HeadersVault: map[string]string{"X-Key": "kv/hub#api"}}
+	h, err := resolveHeaders(ctx, cfg)
+	if err != nil || h["X-Env"] != "plain" || h["X-Key"] != "a$HOME-${MCP_TEST_PLAIN}" {
+		t.Fatalf("en-têtes : %v %v", h, err)
+	}
+	for _, ref := range []string{"kv/hub#empty", "kv/hub#missing"} {
+		cfg.HeadersVault = map[string]string{"X-Key": ref}
+		if _, err := Connect(ctx, cfg, "test"); err == nil || !strings.Contains(err.Error(), "X-Key") || !strings.Contains(err.Error(), ref) {
+			t.Fatalf("%s : %v", ref, err)
+		}
 	}
 }

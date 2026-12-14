@@ -3,12 +3,14 @@ package template
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/agardenat/clotr/internal/config"
+	"github.com/agardenat/clotr/internal/creds"
 )
 
 type fakeRemote struct {
@@ -181,6 +183,61 @@ tools: [{kind: mcp, connector: api_srv}]
 		if _, err := NewInstance("i", tpl, nil); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s : %v", c.conn, err)
 		}
+	}
+}
+
+func TestMCPHeadersVault(t *testing.T) {
+	y := `name: obs
+params:
+  key_env: {type: string, default: ""}
+  key_vault: {type: string, default: ""}
+connectors:
+  srv:
+    driver: mcp
+    url: "https://mcp.example.com"
+    headers: {X-Key: '{{if .key_env}}{{printf "${%s}" .key_env}}{{end}}'}
+    headers_vault: {x-key: "{{.key_vault}}"}
+targets: [{kind: org, name: o}]
+tools: [{kind: mcp, connector: srv}]
+`
+	tpl, err := Parse([]byte(y), "obs.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := creds.ReadVault
+	creds.ReadVault = func(_ context.Context, ref string) (string, error) {
+		if ref == "kv/hub#api" {
+			return "k1", nil
+		}
+		return "", errors.New("absent")
+	}
+	t.Cleanup(func() { creds.ReadVault = read })
+	ctx := context.Background()
+	in, err := NewInstance("hub", tpl, map[string]any{"key_vault": "kv/hub#api"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _ := in.MCPInline("hub-srv")
+	if len(m.Headers) != 0 || m.HeadersVault["x-key"] != "kv/hub#api" {
+		t.Fatalf("entrée : %+v", m)
+	}
+	if err := in.CheckCredentials(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if in, err = NewInstance("hub", tpl, map[string]any{"key_vault": "kv/hub#autre"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := in.CheckCredentials(ctx); err == nil || !strings.Contains(err.Error(), "kv/hub#autre") {
+		t.Fatalf("référence illisible : %v", err)
+	}
+	if in, err = NewInstance("hub", tpl, map[string]any{"key_env": "K"}); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := in.MCPInline("hub-srv"); len(m.HeadersVault) != 0 || m.Headers["X-Key"] != "${K}" {
+		t.Fatalf("entrée par variable : %+v", m)
+	}
+	if _, err := NewInstance("hub", tpl, map[string]any{"key_env": "K", "key_vault": "kv/hub#api"}); err == nil || !strings.Contains(err.Error(), "headers_vault") {
+		t.Fatalf("en-tête défini deux fois : %v", err)
 	}
 }
 

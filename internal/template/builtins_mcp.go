@@ -13,6 +13,7 @@ import (
 
 	"github.com/agardenat/clotr/internal/config"
 	"github.com/agardenat/clotr/internal/i18n"
+	"github.com/agardenat/clotr/internal/tools/mcp"
 )
 
 type MCPResult struct {
@@ -25,7 +26,7 @@ type MCPCaller interface {
 	CallTool(ctx context.Context, tool string, args map[string]any) (*MCPResult, error)
 }
 
-var mcpOptions = []string{"server", "url", "headers", "allow", "deny", "timeout"}
+var mcpOptions = []string{"server", "url", "headers", "headers_vault", "allow", "deny", "timeout"}
 
 func checkMCPOptions(o options) error {
 	for k := range o {
@@ -61,6 +62,21 @@ func (in *Instance) mcpConnector(cn string, o options) (string, error) {
 			}
 		}
 	}
+	if h := o.sub("headers_vault"); len(h) > 0 {
+		m.HeadersVault = map[string]string{}
+		for _, k := range sortedKeys(h) {
+			ref := h.str(k)
+			if ref == "" {
+				continue
+			}
+			for set := range m.Headers {
+				if strings.EqualFold(set, k) {
+					return "", i18n.E("tpl.mcp.header_both", k)
+				}
+			}
+			m.HeadersVault[k] = ref
+		}
+	}
 	if t := o.str("timeout"); t != "" {
 		d, err := time.ParseDuration(t)
 		if err != nil || d <= 0 {
@@ -78,6 +94,15 @@ func (in *Instance) mcpConnector(cn string, o options) (string, error) {
 func (in *Instance) MCPInline(name string) (config.MCPServer, bool) {
 	m, ok := in.mcpInline[name]
 	return m, ok
+}
+
+func (in *Instance) checkMCPHeaders(ctx context.Context) error {
+	for _, n := range sortedKeys(in.mcpInline) {
+		if err := mcp.CheckHeaders(ctx, in.mcpInline[n]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (in *Instance) MCPServers() []string {

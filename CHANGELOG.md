@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.113.0] - 2026-12-14
+- Ajout : option `headers_vault` du connecteur `mcp` à `url` : en-têtes lus dans Vault ou une source de secrets à la connexion, sans développement des `$` ; vérifiés par `clotr secrets check`.
+
 ## [0.112.1] - 2026-12-11
 - Correction : sessions du driver shell lancées par la même commande de passerelle (ex. `clara connect <rebond>`) ouvertes une à une jusqu'au shell de la passerelle ; le saut vers chaque hôte reste parallèle.
 

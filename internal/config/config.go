@@ -537,6 +537,8 @@ type MCPServer struct {
 	Timeout   Duration          `yaml:"timeout"`
 	Enabled   *bool             `yaml:"enabled"`
 	Servers   []MCPAlias        `yaml:"servers"`
+
+	HeadersVault map[string]string `yaml:"-"`
 }
 
 type MCPAlias struct {

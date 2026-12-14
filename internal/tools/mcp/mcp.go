@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +21,7 @@ import (
 
 	"github.com/agardenat/clotr/internal/catalog"
 	"github.com/agardenat/clotr/internal/config"
+	"github.com/agardenat/clotr/internal/creds"
 	"github.com/agardenat/clotr/internal/httpx"
 	"github.com/agardenat/clotr/internal/i18n"
 	"github.com/agardenat/clotr/internal/llm"
@@ -36,6 +39,7 @@ const rateAttempts = 3
 type Server struct {
 	gate    *llm.Gate
 	cfg     config.MCPServer
+	headers map[string]string
 	session *sdk.ClientSession
 	exposed []tools.Tool
 	remotes map[string]bool
@@ -69,7 +73,31 @@ func (h headerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return h.base.RoundTrip(r)
 }
 
-func transport(cfg config.MCPServer) (sdk.Transport, error) {
+func resolveHeaders(ctx context.Context, cfg config.MCPServer) (map[string]string, error) {
+	headers := make(map[string]string, len(cfg.Headers)+len(cfg.HeadersVault))
+	for k, v := range cfg.Headers {
+		headers[k] = os.ExpandEnv(v)
+	}
+	for _, k := range slices.Sorted(maps.Keys(cfg.HeadersVault)) {
+		ref := cfg.HeadersVault[k]
+		v, err := creds.ReadVault(ctx, ref)
+		if err != nil {
+			return nil, i18n.E("mcp.header_vault", cfg.Name, k, ref, err)
+		}
+		if v = strings.TrimSpace(v); v == "" {
+			return nil, i18n.E("mcp.header_empty", cfg.Name, k, ref)
+		}
+		headers[k] = v
+	}
+	return headers, nil
+}
+
+func CheckHeaders(ctx context.Context, cfg config.MCPServer) error {
+	_, err := resolveHeaders(ctx, cfg)
+	return err
+}
+
+func transport(cfg config.MCPServer, headers map[string]string) (sdk.Transport, error) {
 	switch cfg.Transport {
 	case "stdio":
 		args := make([]string, len(cfg.Args))
@@ -84,10 +112,6 @@ func transport(cfg config.MCPServer) (sdk.Transport, error) {
 		cmd.Stderr = io.Discard
 		return &sdk.CommandTransport{Command: cmd}, nil
 	default:
-		headers := map[string]string{}
-		for k, v := range cfg.Headers {
-			headers[k] = os.ExpandEnv(v)
-		}
 		hc := &http.Client{Transport: headerTransport{base: http.DefaultTransport, headers: headers}}
 		endpoint := os.ExpandEnv(cfg.URL)
 		if cfg.Transport == "sse" {
@@ -106,30 +130,42 @@ func transport(cfg config.MCPServer) (sdk.Transport, error) {
 }
 
 func Connect(ctx context.Context, cfg config.MCPServer, version string) (*Server, error) {
-	t, err := transport(cfg)
+	return dial(ctx, cfg, version, false)
+}
+
+func dial(ctx context.Context, cfg config.MCPServer, version string, writer bool) (*Server, error) {
+	headers, err := resolveHeaders(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
-	return ConnectTransport(ctx, cfg, t, version)
+	t, err := transport(cfg, headers)
+	if err != nil {
+		return nil, err
+	}
+	return connect(ctx, cfg, headers, t, version, writer)
+}
+
+func connectResolved(ctx context.Context, cfg config.MCPServer, t sdk.Transport, version string, writer bool) (*Server, error) {
+	headers, err := resolveHeaders(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return connect(ctx, cfg, headers, t, version, writer)
 }
 
 func ConnectTransport(ctx context.Context, cfg config.MCPServer, t sdk.Transport, version string) (*Server, error) {
-	return connect(ctx, cfg, t, version, false)
+	return connectResolved(ctx, cfg, t, version, false)
 }
 
 func ConnectWriter(ctx context.Context, cfg config.MCPServer, version string) (*Server, error) {
-	t, err := transport(cfg)
-	if err != nil {
-		return nil, err
-	}
-	return connect(ctx, cfg, t, version, true)
+	return dial(ctx, cfg, version, true)
 }
 
 func ConnectWriterTransport(ctx context.Context, cfg config.MCPServer, t sdk.Transport, version string) (*Server, error) {
-	return connect(ctx, cfg, t, version, true)
+	return connectResolved(ctx, cfg, t, version, true)
 }
 
-func connect(ctx context.Context, cfg config.MCPServer, t sdk.Transport, version string, writer bool) (*Server, error) {
+func connect(ctx context.Context, cfg config.MCPServer, headers map[string]string, t sdk.Transport, version string, writer bool) (*Server, error) {
 	client := sdk.NewClient(&sdk.Implementation{Name: "clotr", Version: version}, nil)
 	var cctx context.Context
 	var cancel func()
@@ -143,7 +179,7 @@ func connect(ctx context.Context, cfg config.MCPServer, t sdk.Transport, version
 	if err != nil {
 		return nil, i18n.E("mcp.connect", cfg.Name, err)
 	}
-	s := &Server{cfg: cfg, session: session, remotes: map[string]bool{}}
+	s := &Server{cfg: cfg, headers: headers, session: session, remotes: map[string]bool{}}
 	if GateFor != nil {
 		s.gate = GateFor(cfg)
 	}
@@ -305,13 +341,13 @@ func (s *Server) Fetch(ctx context.Context, raw string, maxBytes int64) ([]byte,
 	}
 	req.Header.Set("User-Agent", httpx.UserAgent)
 	if own {
-		for k, v := range s.cfg.Headers {
-			req.Header.Set(k, os.ExpandEnv(v))
+		for k, v := range s.headers {
+			req.Header.Set(k, v)
 		}
 	}
 	client := &http.Client{CheckRedirect: func(r *http.Request, _ []*http.Request) error {
 		if r.URL.Host != u.Host {
-			for k := range s.cfg.Headers {
+			for k := range s.headers {
 				r.Header.Del(k)
 			}
 		}
