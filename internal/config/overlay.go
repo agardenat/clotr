@@ -58,8 +58,9 @@ var (
 	overlayMCP      = []string{"name", "enabled", "servers"}
 	overlayAlias    = []string{"alias", "name", "enabled", "auth"}
 	overlayProvider = []string{"name", "max_requests_per_minute"}
-	overlayVoice    = []string{"pronounce", "languages", "name"}
-	overlayVoiceLng = []string{"pronounce"}
+	overlayVoice    = []string{"pronounce", "languages", "name", "tts"}
+	overlayVoiceLng = []string{"pronounce", "tts"}
+	overlayVoiceTTS = []string{"voice"}
 )
 
 func checkOverlay(path string, data []byte, target any) error {
@@ -90,7 +91,7 @@ func overlayKeys(path string, n *yaml.Node, at string, allowed []string) error {
 		if !slices.Contains(allowed, k) {
 			return integrity.Overlay(path, name)
 		}
-		if k == "voice" {
+		if k == "voice" && at == "" {
 			if isNull(v) {
 				continue
 			}
@@ -100,13 +101,20 @@ func overlayKeys(path string, n *yaml.Node, at string, allowed []string) error {
 			if v.Kind == yaml.AliasNode && v.Alias != nil {
 				v = v.Alias
 			}
+			if err := overlayVoiceTTSKeys(path, v, name); err != nil {
+				return err
+			}
 			if i := mapIndex(v, "languages"); i >= 0 && !isNull(v.Content[i+1]) {
 				langs := v.Content[i+1]
 				if langs.Kind != yaml.MappingNode {
 					return integrity.Overlay(path, name+".languages")
 				}
 				for j := 0; j+1 < len(langs.Content); j += 2 {
-					if err := overlayKeys(path, langs.Content[j+1], name+".languages."+langs.Content[j].Value, overlayVoiceLng); err != nil {
+					at := name + ".languages." + langs.Content[j].Value
+					if err := overlayKeys(path, langs.Content[j+1], at, overlayVoiceLng); err != nil {
+						return err
+					}
+					if err := overlayVoiceTTSKeys(path, langs.Content[j+1], at); err != nil {
 						return err
 					}
 				}
@@ -150,6 +158,16 @@ func overlayKeys(path string, n *yaml.Node, at string, allowed []string) error {
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+func overlayVoiceTTSKeys(path string, n *yaml.Node, at string) error {
+	if n.Kind == yaml.AliasNode && n.Alias != nil {
+		n = n.Alias
+	}
+	if i := mapIndex(n, "tts"); i >= 0 && !isNull(n.Content[i+1]) {
+		return overlayKeys(path, n.Content[i+1], at+".tts", overlayVoiceTTS)
 	}
 	return nil
 }

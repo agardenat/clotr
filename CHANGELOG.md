@@ -2,7 +2,7 @@
 
 ## [0.114.0] - 2026-12-15
 - Ajout : `run --speak` (`--parle`), réponses dites à voix haute : demande reformulée au démarrage avec salutation par le prénom au premier échange du jour (`voice.name`, sinon nom complet du compte), pistes d'incident reformulées, résumé de la réponse rédigé par le modèle (bloc `<oral>` retiré du rapport, `oral.txt` du tour), aussi dans `--chat` (`s` coupe la voix).
-- Ajout : section `voice` de la configuration : serveur de voix (`tts` : `api` `pocket-tts` ou `openai`, `url`, `command` lancée si l'adresse ne répond pas, `voice`, `model`, `ready_timeout`), lecteur (`output`, `{file}` pour un fichier temporaire), prononciation (`pronounce`, `clotr` → « Clotair » par défaut), serveur et prononciation par langue du rapport (`languages.<fr|en>`) ; `voice.pronounce`, `voice.languages.<langue>.pronounce` et `voice.name` autorisés dans la surcharge `local/` sous contrôle d'intégrité.
+- Ajout : section `voice` de la configuration : serveur de voix (`tts` : `api` `pocket-tts` ou `openai`, `url`, `command` lancée si l'adresse ne répond pas, `voice`, `model`, `ready_timeout`), lecteur (`output`, `{file}` pour un fichier temporaire), prononciation (`pronounce`, `clotr` → « Clotair » par défaut), serveur et prononciation par langue du rapport (`languages.<fr|en>`) ; `voice.pronounce`, `voice.name`, `voice.tts.voice` et, par langue, `pronounce` et `tts.voice` autorisés dans la surcharge `local/` sous contrôle d'intégrité.
 - Ajout : `clotr voice check [texte]`, serveur démarré si besoin, phrase dite, délai avant le premier son.
 - Ajout : nombres, heures et pourcentages écrits en toutes lettres en français avant d'être dits.
 
