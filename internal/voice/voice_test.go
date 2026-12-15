@@ -73,7 +73,7 @@ func TestSayOpenAIAndFile(t *testing.T) {
 	}))
 	defer srv.Close()
 	dest := filepath.Join(t.TempDir(), "copie.wav")
-	s := New(&config.VoiceConf{TTS: config.VoiceService{API: config.VoiceOpenAI, URL: srv.URL + "/v1/audio/speech", Model: "m", Voice: "v"}, Output: []string{"cp", fileArg, dest}})
+	s := New(&config.VoiceConf{TTS: config.VoiceService{API: config.VoiceOpenAI, URL: srv.URL + "/v1/audio/speech", Model: "m", Voice: "v"}, Output: []string{"sh", "-c", "cp '" + fileArg + "' " + dest}})
 	if _, err := s.Say(context.Background(), "Bonjour."); err != nil {
 		t.Fatal(err)
 	}

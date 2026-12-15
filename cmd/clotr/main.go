@@ -473,6 +473,9 @@ func loadConfig(o *options) (*config.Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	if abs, err := filepath.Abs(path); err == nil {
+		_ = os.Setenv("CLOTR_CONFIG_DIR", filepath.Dir(abs))
+	}
 	cfg, err := config.Load(path)
 	var local *config.LocalError
 	if errors.As(err, &local) && !startupDisabled(o) && !o.startupDone {

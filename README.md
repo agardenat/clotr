@@ -169,7 +169,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 - `--speak` : demande reformulée au démarrage (salutation par le prénom au premier échange du jour), pistes d'incident reformulées, résumé de la réponse en fin de run ou dès sa rédaction, à la deuxième personne du singulier.
 - Résumé oral rédigé par le modèle en tête de sa réponse (bloc `<oral>`), retiré du rapport, enregistré dans `oral.txt` du tour ; à défaut, premier paragraphe du rapport.
 - Phrases dites l'une après l'autre ; pistes non encore dites abandonnées à l'arrivée du résumé ; `s` coupe la voix dans `--chat`.
-- Serveur de voix choisi selon la langue du rapport (`languages.<langue>`, sinon `tts`) ; Pocket TTS ou API `/v1/audio/speech`, démarré par `voice.tts.command` quand son adresse ne répond pas, relancé s'il s'arrête, arrêté en fin de run ; audio lu en flux par `aplay`, `paplay` ou `pw-play`, ou par `voice.output`.
+- Serveur de voix choisi selon la langue du rapport (`languages.<langue>`, sinon `tts`) ; Pocket TTS ou API `/v1/audio/speech`, démarré par `voice.tts.command` (`${CLOTR_CONFIG_DIR}` : répertoire de la configuration) quand son adresse ne répond pas, relancé s'il s'arrête, arrêté en fin de run ; audio lu en flux par `aplay` ou `paplay`, sur fichier par `pw-play`, `afplay` (macOS) ou PowerShell (Windows), ou par `voice.output`.
 - Texte dit sans Markdown, preuves, liens ni listes ; nombres, heures et pourcentages écrits en toutes lettres en français ; prononciation par `voice.pronounce` (`clotr` → « Clotair » par défaut).
 - Session confidentielle : serveur de voix sur le poste exigé.
 

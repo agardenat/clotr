@@ -16,8 +16,11 @@ import (
 const fileArg = "{file}"
 
 func DefaultOutput() []string {
-	if runtime.GOOS == "darwin" {
+	switch runtime.GOOS {
+	case "darwin":
 		return []string{"afplay", fileArg}
+	case "windows":
+		return []string{"powershell", "-NoProfile", "-NonInteractive", "-Command", "(New-Object Media.SoundPlayer '" + fileArg + "').PlaySync()"}
 	}
 	for _, c := range [][]string{{"aplay", "-q", "-"}, {"paplay"}, {"pw-play", fileArg}} {
 		if _, err := exec.LookPath(c[0]); err == nil {
@@ -33,7 +36,7 @@ func play(ctx context.Context, output []string, audio io.Reader, first func()) e
 	}
 	args := slices.Clone(output)
 	var r io.Reader = &firstRead{r: audio, first: first}
-	if i := slices.Index(args, fileArg); i >= 0 {
+	if slices.ContainsFunc(args, func(a string) bool { return strings.Contains(a, fileArg) }) {
 		f, err := os.CreateTemp("", "clotr-voice-*.wav")
 		if err != nil {
 			return err
@@ -46,7 +49,10 @@ func play(ctx context.Context, output []string, audio io.Reader, first func()) e
 		if err != nil {
 			return ctxErr(ctx, err)
 		}
-		args[i], r = f.Name(), nil
+		for i, a := range args {
+			args[i] = strings.ReplaceAll(a, fileArg, f.Name())
+		}
+		r = nil
 	}
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	ownGroup(cmd)

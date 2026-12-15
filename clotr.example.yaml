@@ -73,7 +73,7 @@ report_export:
 #   tts:
 #     api: pocket-tts
 #     url: http://127.0.0.1:8765/tts
-#     command: [pocket-tts, serve, --host, 127.0.0.1, --port, "8765", --language, french, --quantize, --default-voice, ~/.config/clotr/voices/voix.safetensors]
+#     command: [pocket-tts, serve, --host, 127.0.0.1, --port, "8765", --language, french, --quantize, --default-voice, "${CLOTR_CONFIG_DIR}/voices/voix.safetensors"]
 #   pronounce: {k8s: kubernetes}
 
 # Modèle de rapport par mode (default, cve, incident, change), à la place du modèle embarqué.

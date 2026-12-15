@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.114.1] - 2026-12-15
+- Ajout : `${CLOTR_CONFIG_DIR}`, répertoire de la configuration chargée, utilisable dans `voice.tts.command`.
+- Ajout : lecteur audio par défaut sous Windows (PowerShell, `Media.SoundPlayer`) ; `{file}` remplacé aussi à l'intérieur d'un argument de `voice.output`.
+- Correction : `clotr voice check` affiche l'adresse du serveur de voix de la langue du rapport.
+
 ## [0.114.0] - 2026-12-15
 - Ajout : `run --speak` (`--parle`), réponses dites à voix haute : demande reformulée au démarrage avec salutation par le prénom au premier échange du jour (`voice.name`, sinon nom complet du compte), pistes d'incident reformulées, résumé de la réponse rédigé par le modèle (bloc `<oral>` retiré du rapport, `oral.txt` du tour), aussi dans `--chat` (`s` coupe la voix).
 - Ajout : section `voice` de la configuration : serveur de voix (`tts` : `api` `pocket-tts` ou `openai`, `url`, `command` lancée si l'adresse ne répond pas, `voice`, `model`, `ready_timeout`), lecteur (`output`, `{file}` pour un fichier temporaire), prononciation (`pronounce`, `clotr` → « Clotair » par défaut), serveur et prononciation par langue du rapport (`languages.<fr|en>`) ; `voice.pronounce`, `voice.name`, `voice.tts.voice` et, par langue, `pronounce` et `tts.voice` autorisés dans la surcharge `local/` sous contrôle d'intégrité.

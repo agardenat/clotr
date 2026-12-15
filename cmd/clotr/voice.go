@@ -361,7 +361,8 @@ func cmdVoiceCheck(ctx context.Context, o *options, args []string, w io.Writer) 
 	}
 	sp := voice.New(cfg.Voice)
 	defer sp.Close()
-	fmt.Fprintln(w, i18n.T("voice.check.server", cfg.Voice.TTS.API, cfg.Voice.TTS.URL))
+	svc, _ := cfg.Voice.For(i18n.Report())
+	fmt.Fprintln(w, i18n.T("voice.check.server", svc.API, svc.URL))
 	t0 := time.Now()
 	if err := <-sp.Warm(ctx); err != nil {
 		return err
