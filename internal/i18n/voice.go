@@ -27,7 +27,7 @@ var voiceMsgs = map[string]msg{
 	"chat.help.hush":        {"s silence", "s silence"},
 	"config.voice_api":      {"%s.api: %q is invalid (%s)", "%s.api : %q invalide (%s)"},
 	"config.voice_url":      {"%s.url: %q is invalid (http or https URL of the speech server)", "%s.url : %q invalide (URL http ou https du serveur de voix)"},
-	"config.voice_ready":    {"%s.ready_timeout: negative duration", "%s.ready_timeout : durée négative"},
+	"config.voice_ready":    {"%s.ready_timeout, idle_timeout: negative duration", "%s.ready_timeout, idle_timeout : durée négative"},
 	"config.voice_command":  {"%s.command: empty program name", "%s.command : nom de programme vide"},
 	"voice.unreachable":     {"speech server %s unreachable and no voice.tts.command to start it", "serveur de voix %s injoignable et aucune commande voice.tts.command pour le démarrer"},
 	"voice.start":           {"speech server: cannot start %s: %v", "serveur de voix : impossible de démarrer %s : %v"},

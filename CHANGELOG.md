@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.114.4] - 2026-12-15
+- Correction : `--cve`, chaque instance proposée dont les plateformes recoupent celles de la fiche reçoit une tâche ; tâche ajoutée au plan pour celle que le planificateur omet.
+- Modification : `--cve`, un hôte porté par plusieurs instances est vérifié une fois pour son système et ses paquets, et dans chaque instance de produit pour le logiciel qu'elle y gère.
+- Ajout : `voice.tts.idle_timeout` (défaut 1 min), arrêt du serveur de voix lancé par clotr après inactivité, relancé à la demande et préparé au début de chaque tour.
+
 ## [0.114.3] - 2026-12-15
 - Correction : `--speak`, demande reformulée et pistes rédigées dans la langue du rapport (une demande en anglais était reformulée en français) ; en `--chat`, langue déterminée à chaque tour avant la phrase de début.
 

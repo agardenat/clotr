@@ -67,7 +67,7 @@ func (s *Speaker) current() *unit {
 		log = filepath.Join(s.logDir, name)
 	}
 	u := &unit{
-		svc:   &Service{URL: svc.URL, Command: svc.Command, Ready: svc.ReadyTimeout.Duration, Log: log},
+		svc:   &Service{URL: svc.URL, Command: svc.Command, Ready: svc.ReadyTimeout.Duration, Idle: svc.IdleTimeout.Duration, Log: log},
 		synth: synth{svc: svc, hc: &http.Client{Transport: tr}},
 		words: Pronounce(pron),
 	}
@@ -78,7 +78,13 @@ func (s *Speaker) current() *unit {
 func (s *Speaker) Warm(ctx context.Context) <-chan error {
 	u := s.current()
 	done := make(chan error, 1)
-	go func() { done <- u.svc.Ensure(ctx) }()
+	go func() {
+		err := u.svc.Acquire(ctx)
+		if err == nil {
+			u.svc.Release()
+		}
+		done <- err
+	}()
 	return done
 }
 
@@ -102,9 +108,10 @@ func (s *Speaker) Say(ctx context.Context, text string) (time.Duration, error) {
 	}
 	s.say.Lock()
 	defer s.say.Unlock()
-	if err := u.svc.Ensure(ctx); err != nil {
+	if err := u.svc.Acquire(ctx); err != nil {
 		return 0, err
 	}
+	defer u.svc.Release()
 	start := time.Now()
 	body, err := u.synth.stream(ctx, text)
 	if err != nil {

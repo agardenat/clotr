@@ -1001,3 +1001,43 @@ func TestReportLeavesRelatedTicketsOut(t *testing.T) {
 		}
 	}
 }
+
+func TestCVEPlanCoversEveryAssetInstance(t *testing.T) {
+	o, _ := newOrch(t, []string{dagPlan}, nil)
+	for _, n := range []string{"cdp_hosts", "vm_ssh", "win_ps", "tickets_get"} {
+		o.Tools.Add(testutil.FakeTool{ToolName: n, Fn: func(context.Context, json.RawMessage) (string, error) { return "ok", nil }})
+	}
+	for _, g := range []string{"k8s_", "cdp_", "vm_", "win_", "tickets_", "absent_"} {
+		o.Tools.AddGroup(g)
+	}
+	o.Platforms = map[string][]string{"k8s": {"linux"}, "cdp": {"linux"}, "vm": {"linux"}, "win": {"windows"}, "absent": {"linux"}}
+	ev := evidence.Open(t.TempDir(), 1)
+	src := ev.Add("t0", "web", "{}", "fixed in 1.2.1", nil)
+	o.CVE = cve.New([]string{"CVE-2026-0001"}, o.Memory, ev, audit.Nop())
+	o.Tools.Add(o.CVE.Tools()...)
+	ctx := tools.WithCaller(context.Background(), tools.Caller{Task: "t0"})
+	if _, err := o.CVE.Tools()[0].Call(ctx, json.RawMessage(`{"cve":"CVE-2026-0001","product":"lib","affected":"< 1.2.1","fixed":"1.2.1","score":"non publié","summary":"s","mitigation":"aucun contournement publié","host_component":false,"platforms":["linux"],"detection":"rpm -q lib","commands":["rpm -q lib"],"remediation":"1.2.1","evidence":["`+src+`"]}`)); err != nil {
+		t.Fatal(err)
+	}
+	p := &Plan{Tasks: []Task{{ID: "t1", Role: "collector", Goal: "g1", Tools: []string{"k8s"}}, {ID: "t2", Role: "collector", Goal: "g2", Tools: []string{"vm_ssh"}}}}
+	if err := o.validatePlan(p); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Tasks) != 3 || p.Tasks[2].ID != "t3" || !slices.Contains(p.Tasks[2].Tools, "cdp_hosts") || !strings.Contains(p.Tasks[2].Goal, "instance cdp") || !strings.Contains(p.Tasks[2].Goal, "CVE-2026-0001") {
+		t.Fatalf("instance cdp non couverte : %+v", p.Tasks)
+	}
+	for _, task := range p.Tasks {
+		if slices.Contains(task.Tools, "win_ps") || slices.Contains(task.Tools, "tickets_get") {
+			t.Fatalf("instance hors plateformes de la fiche ou sans actif couverte : %+v", task)
+		}
+	}
+	all := &Plan{Tasks: []Task{{ID: "t1", Role: "collector", Goal: "tout"}}}
+	if err := o.validatePlan(all); err != nil || len(all.Tasks) != 1 {
+		t.Fatalf("tâche sans outils déjà couvrante : %+v %v", all.Tasks, err)
+	}
+	o.History = "tour précédent"
+	refine := &Plan{Tasks: []Task{{ID: "t1", Role: "collector", Goal: "g1", Tools: []string{"k8s"}}}}
+	if err := o.validatePlan(refine); err != nil || len(refine.Tasks) != 1 {
+		t.Fatalf("affinage complété : %+v %v", refine.Tasks, err)
+	}
+}

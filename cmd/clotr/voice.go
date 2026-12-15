@@ -187,6 +187,7 @@ func (k speechSink) Emit(e progress.Event) {
 }
 
 func (rt *app) startSpeech(ctx context.Context, s *speech, request string, events progress.Sink) progress.Sink {
+	go func() { <-s.sp.Warm(ctx) }()
 	go func() {
 		greet := voiceGreet()
 		line, err := rt.spokenLine(ctx, restatePrompt(greet, firstName(rt.cfg.Voice.Name)), "Demande reçue, à annoncer sans y répondre :\n« "+request+" »")

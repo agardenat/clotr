@@ -1647,11 +1647,29 @@ func (rt *app) orchestrator(events progress.Sink, reg *tools.Registry, env strin
 		Tickets:      rt.tickets,
 		CVE:          rt.cves,
 		DAT:          rt.dat,
+		Platforms:    rt.platforms(),
 		Journal:      rt.journal,
 		PrepareTools: func(ctx context.Context, names []string) {
 			rt.prepareCredentials(ctx, reg, names)
 		},
 	}
+}
+
+func (rt *app) platforms() map[string][]string {
+	out := map[string][]string{}
+	for _, in := range rt.instances {
+		var ps []string
+		if i := slices.IndexFunc(rt.cfg.Instances, func(c config.Instance) bool { return c.Name == in.Name }); i >= 0 {
+			ps = rt.cfg.Instances[i].Platforms
+		}
+		if len(ps) == 0 {
+			ps = in.T.Platforms
+		}
+		if len(ps) > 0 {
+			out[in.Name] = ps
+		}
+	}
+	return out
 }
 
 func (rt *app) prepareCredentials(ctx context.Context, reg *tools.Registry, names []string) {

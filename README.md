@@ -68,7 +68,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 - `vault` : adresse, connexion OIDC, cache d'identifiants.
 - `secrets` : sources de secrets globales, instances de templates `kind: secrets` chargées à chaque démarrage.
 - `mcp` : serveurs MCP (stdio, HTTP, SSE, OAuth, passerelle `servers`).
-- `voice` : serveur de voix (`tts` : `api`, `url`, `command`, `voice`, `model`, `ready_timeout`), lecteur audio (`output`), prononciation (`pronounce`), serveur et prononciation par langue (`languages.<fr|en>`), prénom dit dans la salutation (`name`, sinon premier mot du nom complet du compte).
+- `voice` : serveur de voix (`tts` : `api`, `url`, `command`, `voice`, `model`, `ready_timeout`, `idle_timeout` : arrêt du serveur lancé par clotr après inactivité, défaut 1 min), lecteur audio (`output`), prononciation (`pronounce`), serveur et prononciation par langue (`languages.<fr|en>`), prénom dit dans la salutation (`name`, sinon premier mot du nom complet du compte).
 - `web_search`, `report_export`, `diagram`, `report_models`, `tickets`, `cve`, `compliance`, `startup`, `min_version`.
 
 ## Commandes
@@ -116,7 +116,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 | `--upgrade` (`--modop`) | mode opératoire de mise à jour |
 | `--watch` (`--suivi`), `--watch-for`, `--watch-every` | suivi en direct, minuté par `--watch-for` ou par une durée dans la demande |
 | `--minutes` (`--cr`) | compte rendu de réunion |
-| `--cve[="<sujet>"]` | exposition à des CVE, GHSA ou compromissions |
+| `--cve[="<sujet>"]` | exposition à des CVE, GHSA ou compromissions ; chaque instance proposée dont les plateformes recoupent celles de la fiche est vérifiée |
 | `--dat iac\|drift\|clean` | document d'architecture technique |
 | `--diagram iac\|drift\|clean` | schéma d'architecture |
 | `--ticket [id]` | ticket de la demande |

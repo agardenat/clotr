@@ -57,14 +57,8 @@ func clientPlatforms(cfg *config.Config, set *template.Set, client string) []str
 		if in.Client != client || in.Enabled != nil && !*in.Enabled {
 			continue
 		}
-		if len(in.Platforms) > 0 {
-			for _, p := range in.Platforms {
-				seen[p] = true
-			}
-		} else if t, ok := set.Get(in.Template); ok {
-			for _, p := range t.Platforms {
-				seen[p] = true
-			}
+		for _, p := range instancePlatforms(in, set) {
+			seen[p] = true
 		}
 	}
 	var out []string
@@ -74,6 +68,16 @@ func clientPlatforms(cfg *config.Config, set *template.Set, client string) []str
 		}
 	}
 	return out
+}
+
+func instancePlatforms(in config.Instance, set *template.Set) []string {
+	if len(in.Platforms) > 0 {
+		return in.Platforms
+	}
+	if t, ok := set.Get(in.Template); ok {
+		return t.Platforms
+	}
+	return nil
 }
 
 func clientEntries(cfg *config.Config, set *template.Set) []clientEntry {

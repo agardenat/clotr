@@ -21,12 +21,62 @@ type Service struct {
 	URL     string
 	Command []string
 	Ready   time.Duration
+	Idle    time.Duration
 	Log     string
 
 	mu      sync.Mutex
 	cmd     *exec.Cmd
 	exited  chan struct{}
 	started bool
+	busy    int
+	timer   *time.Timer
+}
+
+const defaultIdle = time.Minute
+
+func (s *Service) Acquire(ctx context.Context) error {
+	if err := s.Ensure(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.busy++
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
+	}
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *Service) Release() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.busy > 0 {
+		s.busy--
+	}
+	if s.busy > 0 || s.cmd == nil || s.isExited() {
+		return
+	}
+	idle := s.Idle
+	if idle <= 0 {
+		idle = defaultIdle
+	}
+	if s.timer != nil {
+		s.timer.Stop()
+	}
+	s.timer = time.AfterFunc(idle, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.busy == 0 {
+			s.stop()
+		}
+	})
+}
+
+func (s *Service) Running() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cmd != nil && !s.isExited()
 }
 
 func (s *Service) addr() string {
@@ -134,6 +184,14 @@ func (s *Service) start() error {
 func (s *Service) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
+	}
+	s.stop()
+}
+
+func (s *Service) stop() {
 	if s.cmd == nil || s.isExited() {
 		return
 	}

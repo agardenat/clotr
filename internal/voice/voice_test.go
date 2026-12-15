@@ -182,6 +182,31 @@ func TestService(t *testing.T) {
 	}
 	svc.Close()
 
+	idle := &Service{URL: "http://" + addr + "/tts", Command: []string{os.Args[0], "-test.run=TestHelperServer"}, Ready: 10 * time.Second, Idle: 300 * time.Millisecond}
+	if err := idle.Acquire(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(500 * time.Millisecond)
+	if !idle.Running() {
+		t.Fatal("serveur gardé pendant une phrase")
+	}
+	idle.Release()
+	if !idle.Running() {
+		t.Fatal("serveur gardé jusqu'au délai d'inactivité")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for idle.Running() && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if idle.Running() || idle.Reachable() {
+		t.Fatal("serveur arrêté après le délai d'inactivité")
+	}
+	if err := idle.Acquire(context.Background()); err != nil || !idle.Running() {
+		t.Fatalf("serveur relancé à la phrase suivante : %v", err)
+	}
+	idle.Release()
+	idle.Close()
+
 	t.Setenv("CLOTR_VOICE_HELPER_FAIL", "1")
 	failing := &Service{URL: "http://" + freePort(t), Command: []string{os.Args[0], "-test.run=TestHelperServer"}, Ready: 10 * time.Second}
 	if err := failing.Ensure(context.Background()); err == nil || !strings.Contains(err.Error(), filepath.Base(os.Args[0])) {

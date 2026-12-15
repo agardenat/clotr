@@ -114,6 +114,7 @@ type Orchestrator struct {
 	Tickets         *ticket.Store
 	CVE             *cve.Store
 	DAT             *dat.Store
+	Platforms       map[string][]string
 	Journal         bool
 	OnResult        func(Result)
 	triaged         *Result
@@ -208,6 +209,8 @@ func (o *Orchestrator) ticketGoal() string {
 }
 
 const (
+	cveCoverGoal = "Vérifier %s sur les actifs portés par l'instance %s, qu'aucune autre tâche ne couvre : inventorier ses actifs susceptibles de contenir le composant (hôtes et leurs paquets, logiciel géré par l'instance avec ses répertoires d'installation, les environnements et bibliothèques qu'il embarque, workloads et images), mesurer sur chaque actif touché le point d'entrée nommé par l'exposition de la fiche puis y chercher les indicateurs de la fiche quand elle en publie, et signaler chacun avec cve_report. " + sharedHostRule
+	sharedHostRule = "Un hôte porté aussi par une autre instance se vérifie dans chacune pour ce qu'elle apporte : son système et ses paquets une seule fois, le logiciel qu'une instance de produit y gère (répertoires d'installation, environnements et bibliothèques embarqués, services exposés) dans la tâche de cette instance, signalé sous le nom de cette instance."
 	cveGoal = "Fiches, avant toute planification, pour chacun des sujets %s : enregistre la fiche de chaque sujet avec cve_advisory. Procédure fixe : clotr a déjà interrogé les sources officielles (CVE.org, NVD, CISA KEV, EPSS, GitHub, distributions, avis de l'éditeur), lu les analyses citées par leurs références, et en a extrait les faits, ci-dessous ; il joint lui-même à la fiche les scores, l'exploitation connue, les versions par distribution et les commandes de détection des paquets. Rédige le reste (summary, product, affected, fixed, exposure, detection, mitigation, remediation, iocs, ioc_commands, et commands seulement pour ce que les commandes générées ne couvrent pas) à partir de ces seules preuves, sauf la méthode de mesure de detection et commands décrite plus bas : lis le détail d'une source avec evidence_read au besoin, sans recherche web, et cite dans evidence les preuves utilisées. " + writingStyle + " Ne reformule pas ce qu'une source dit déjà clairement : deux runs sur les mêmes sources doivent donner la même fiche. exposure : " + cve.ExposureFiche + ". detection et commands : " + cve.MeasureFiche + " ; commands mesure ce point d'entrée sur un actif. " + cve.TracesFiche + ". mitigation : traduis fidèlement les contournements publiés par les éditeurs, ou « aucun contournement publié ». remediation : la version ou le paquet corrigé à déployer, par distribution, écosystème ou version de Windows (KB), en renvoyant au tableau des distributions pour le détail. host_component : true si le composant est fourni par l'hôte et partagé avec ses conteneurs, comme le noyau. platforms : systèmes d'exploitation sur lesquels le composant touché s'exécute. Ne vérifie aucun actif : la vérification est confiée aux tâches planifiées ensuite.%s"
 	cveDone = "Toutes les fiches CVE sont enregistrées : l'objectif est atteint. Conclus maintenant, au format demandé, sans appeler d'outil : résumé de chaque fiche avec ses preuves ; indique dans gaps ce qui reste incertain (versions, conditions d'exposition)."
 )
@@ -386,11 +389,66 @@ func (o *Orchestrator) coverDAT(p *Plan) {
 	if o.DAT == nil || len(o.DAT.Instances) == 0 || o.History != "" {
 		return
 	}
-	covers := func(t Task, inst string) bool {
+	var missing []string
+	for _, inst := range o.DAT.Instances {
+		if !o.planCovers(p, inst) {
+			missing = append(missing, inst)
+		}
+	}
+	if o.appendCover(p, missing, o.DAT.CoverGoal) {
+		o.Audit.Log("plan_covered", map[string]any{"missing": missing})
+	}
+}
+
+func (o *Orchestrator) coverCVE(p *Plan) {
+	if o.CVE == nil || o.History != "" || len(o.Platforms) == 0 {
+		return
+	}
+	var missing []string
+	for _, g := range o.Tools.Groups() {
+		inst := strings.TrimSuffix(g, "_")
+		if o.cveConcerns(o.Platforms[inst]) && !o.planCovers(p, inst) && slices.ContainsFunc(o.Tools.Names(), func(n string) bool { return strings.HasPrefix(n, g) }) {
+			missing = append(missing, inst)
+		}
+	}
+	slices.Sort(missing)
+	goal := func(inst string) string { return fmt.Sprintf(cveCoverGoal, strings.Join(o.CVE.IDs, ", "), inst) }
+	if o.appendCover(p, missing, goal) {
+		o.Audit.Log("plan_covered", map[string]any{"missing": missing, "mode": "cve"})
+	}
+}
+
+func (o *Orchestrator) cveConcerns(platforms []string) bool {
+	if len(platforms) == 0 {
+		return false
+	}
+	advs := o.CVE.Advisories()
+	if len(advs) == 0 {
+		return true
+	}
+	for _, a := range advs {
+		if len(a.Platforms) == 0 || slices.ContainsFunc(a.Platforms, func(x string) bool { return slices.Contains(platforms, x) }) {
+			return true
+		}
+	}
+	return false
+}
+
+func (o *Orchestrator) planCovers(p *Plan, inst string) bool {
+	return slices.ContainsFunc(p.Tasks, func(t Task) bool {
+		if len(t.Tools) == 0 {
+			return o.Cfg.Roles[t.Role].Tools
+		}
 		return slices.ContainsFunc(t.Tools, func(n string) bool {
 			n = strings.TrimSuffix(n, "*")
 			return strings.TrimSuffix(n, "_") == inst || strings.HasPrefix(n, inst+"_")
 		})
+	})
+}
+
+func (o *Orchestrator) appendCover(p *Plan, missing []string, goal func(string) string) bool {
+	if len(missing) == 0 {
+		return false
 	}
 	role := ""
 	for _, t := range p.Tasks {
@@ -402,17 +460,8 @@ func (o *Orchestrator) coverDAT(p *Plan) {
 	if role == "" {
 		var err error
 		if role, err = o.DirectRole(""); err != nil {
-			return
+			return false
 		}
-	}
-	var missing []string
-	for _, inst := range o.DAT.Instances {
-		if !slices.ContainsFunc(p.Tasks, func(t Task) bool { return covers(t, inst) }) {
-			missing = append(missing, inst)
-		}
-	}
-	if len(missing) == 0 {
-		return
 	}
 	ids := map[string]bool{}
 	for _, t := range p.Tasks {
@@ -427,19 +476,20 @@ func (o *Orchestrator) coverDAT(p *Plan) {
 		}
 	}
 	room := o.Cfg.Limits.MaxTasks - len(p.Tasks)
+	before := len(p.Tasks)
 	for i, inst := range missing {
-		if room <= 1 && i < len(missing)-1 {
-			rest := missing[i:]
-			p.Tasks = append(p.Tasks, Task{ID: next(), Role: role, Goal: o.DAT.CoverGoal(strings.Join(rest, ", ")), Tools: rest})
-			break
-		}
 		if room <= 0 {
 			break
 		}
-		p.Tasks = append(p.Tasks, Task{ID: next(), Role: role, Goal: o.DAT.CoverGoal(inst), Tools: []string{inst}})
+		if room == 1 && i < len(missing)-1 {
+			rest := missing[i:]
+			p.Tasks = append(p.Tasks, Task{ID: next(), Role: role, Goal: goal(strings.Join(rest, ", ")), Tools: rest})
+			break
+		}
+		p.Tasks = append(p.Tasks, Task{ID: next(), Role: role, Goal: goal(inst), Tools: []string{inst}})
 		room--
 	}
-	o.Audit.Log("plan_covered", map[string]any{"missing": missing})
+	return len(p.Tasks) > before
 }
 
 func (o *Orchestrator) continuations() int {
@@ -799,7 +849,7 @@ func (o *Orchestrator) planInput(request string) string {
 		for _, a := range o.CVE.Advisories() {
 			fiches.WriteString("\n- " + a.Line())
 		}
-		return user + "\n\nFiches CVE établies avant la planification (transmises à chaque tâche) :" + fiches.String() + "\nNe replanifie pas les fiches. Planifie la vérification des actifs : une tâche par périmètre (instance, cible, cluster ou contexte, groupe d'hôtes) concerné par la demande, chargée d'inventorier tous ses actifs susceptibles de contenir le composant (workloads et leurs images, conteneurs, hôtes, paquets), de mesurer sur chaque actif touché le point d'entrée nommé par l'exposition de la fiche puis d'y chercher les indicateurs de la fiche quand elle en publie, et de signaler chacun avec cve_report dès que son statut et, s'il est touché, son exposition et la recherche des indicateurs sont établis. Pour un composant de l'hôte selon la fiche : inventorier d'abord les hôtes, puis les workloads réunissant une condition d'exposition de la fiche. L'id " + triageID + " est réservé: ne l'utilise pas."
+		return user + "\n\nFiches CVE établies avant la planification (transmises à chaque tâche) :" + fiches.String() + "\nNe replanifie pas les fiches. Planifie la vérification des actifs : une tâche par périmètre (instance, cible, cluster ou contexte, groupe d'hôtes) concerné par la demande, et au moins une par instance proposée qui porte des actifs (hôtes, clusters, serveurs, logiciel installé), chargée d'inventorier tous ses actifs susceptibles de contenir le composant (workloads et leurs images, conteneurs, hôtes, paquets), de mesurer sur chaque actif touché le point d'entrée nommé par l'exposition de la fiche puis d'y chercher les indicateurs de la fiche quand elle en publie, et de signaler chacun avec cve_report dès que son statut et, s'il est touché, son exposition et la recherche des indicateurs sont établis. " + sharedHostRule + " Pour un composant de l'hôte selon la fiche : inventorier d'abord les hôtes, puis les workloads réunissant une condition d'exposition de la fiche. L'id " + triageID + " est réservé: ne l'utilise pas."
 	}
 	if groups := o.triageGroups(); len(groups) > 0 {
 		user += "\n\nCause établie au tri : seules ces instances, celles du tri, restent utilisables : " + groupNames(groups) + ". Ne planifie aucune tâche sur une autre instance, et aucune tâche fondée sur un identifiant absent des preuves du tri."
@@ -894,6 +944,7 @@ func (o *Orchestrator) Validate(p *Plan) error {
 
 func (o *Orchestrator) validatePlan(p *Plan) error {
 	o.coverDAT(p)
+	o.coverCVE(p)
 	return o.Validate(p)
 }
 
@@ -1568,7 +1619,7 @@ func (o *Orchestrator) modeRule() string {
 
 func (o *Orchestrator) incidentRule() string {
 	if o.CVE != nil {
-		return "\nMode CVE (" + strings.Join(o.CVE.IDs, ", ") + ") : les fiches des sujets (versions touchées ou malveillantes, corrigées, moyen de détection, indicateurs de compromission) te sont transmises ; appuie-toi sur elles. Commence par les commandes de détection de la fiche, telles quelles, avec cat /etc/os-release sur chaque hôte ou image pour la distribution. Pour chaque actif de ton périmètre, appelle " + cve.ReportTool + " dès que son statut est établi (pour vulnerable ou compromised : une fois ses prérequis d'exploitation mesurés et les indicateurs de la fiche recherchés), sans attendre ta conclusion, avec asset_type, os (distribution lue) et en premier la preuve du test qui détermine le statut ; pour un actif vulnerable ou compromised, mesure les prérequis d'exploitation de la fiche, à commencer par son point d'entrée (service, rôle, module ou option : présent et actif), puis port en écoute et publication vers internet par un load balancer, un ingress ou une IP publique ; le rôle de l'actif ou son réseau ne remplacent pas la mesure du point d'entrée et renseigne exposure et conditions avec leurs preuves ; puis, si la fiche publie des indicateurs, cherche-les sur cet actif avec ses commandes de recherche des indicateurs, telles quelles, et dans les journaux du point d'entrée qu'elles ne couvrent pas, sur toute la période conservée (rotation comprise), et renseigne traces, traces_detail et traces_evidence ; un élément trouvé (ligne de journal, fichier et empreinte, connexion, persistance) se recopie tel quel de la sortie dans traces_excerpt ; l'absence d'indicateur ne prouve une absence d'exploitation que sur la période couverte : dis laquelle. compromised si une preuve montre un indicateur ou une trace d'exploitation de la fiche, vulnerable avec traces suspected si un élément y correspond sans le confirmer, vulnerable si une preuve montre une version touchée ou malveillante sans indicateur confirmé, clean seulement si une preuve couvre la CVE pour cet actif (composant absent de l'inventaire des paquets ou de l'image, version corrigée), unknown sinon, avec ce qui manque. Les commandes de détection des fiches s'exécutent sans confirmation : utilise-les telles quelles. Un binaire introuvable dans le PATH ne prouve pas l'absence du composant (autre nom, autre chemin, bibliothèque embarquée) : inspecte le gestionnaire de paquets ou les fichiers (commandes de lecture : rpm -qa, dpkg -l, find sans -exec, ls), et si un outil lance une ressource éphémère propre à clotr (ex. un pod avec l'image du conteneur), utilise-le avant de conclure ; unknown seulement en dernier recours, avec ce qui manque. Si la fiche indique un composant de l'hôte : l'absence du composant dans une image ne prouve rien ; signale d'abord les hôtes (asset_type host), puis chaque workload réunissant une condition d'exposition (asset_type workload, runs_on), avec son statut hérité des hôtes et la condition mesurée dans detail. Une condition se mesure là où elle s'applique : réseau propre du workload, un pod partageant le réseau de l'hôte ne mesurant que l'hôte. Une version de compilateur ou de langage ne prouve pas un comportement : observe l'effet (pour un socket, la colonne sockets de /proc/net/protocols compte ceux du namespace réseau par protocole). Un fichier ou une commande absents ne prouvent une absence que si une source le dit. Les outils marqués « soumis à l'autorisation de l'utilisateur » ne s'appellent que si aucun autre outil ne permet de conclure ; un refus se signale en unknown. Les statuts signalés par les autres tâches te sont transmis : ne refais pas leurs actifs."
+		return "\nMode CVE (" + strings.Join(o.CVE.IDs, ", ") + ") : les fiches des sujets (versions touchées ou malveillantes, corrigées, moyen de détection, indicateurs de compromission) te sont transmises ; appuie-toi sur elles. Commence par les commandes de détection de la fiche, telles quelles, avec cat /etc/os-release sur chaque hôte ou image pour la distribution. Pour chaque actif de ton périmètre, appelle " + cve.ReportTool + " dès que son statut est établi (pour vulnerable ou compromised : une fois ses prérequis d'exploitation mesurés et les indicateurs de la fiche recherchés), sans attendre ta conclusion, avec asset_type, os (distribution lue) et en premier la preuve du test qui détermine le statut ; pour un actif vulnerable ou compromised, mesure les prérequis d'exploitation de la fiche, à commencer par son point d'entrée (service, rôle, module ou option : présent et actif), puis port en écoute et publication vers internet par un load balancer, un ingress ou une IP publique ; le rôle de l'actif ou son réseau ne remplacent pas la mesure du point d'entrée et renseigne exposure et conditions avec leurs preuves ; puis, si la fiche publie des indicateurs, cherche-les sur cet actif avec ses commandes de recherche des indicateurs, telles quelles, et dans les journaux du point d'entrée qu'elles ne couvrent pas, sur toute la période conservée (rotation comprise), et renseigne traces, traces_detail et traces_evidence ; un élément trouvé (ligne de journal, fichier et empreinte, connexion, persistance) se recopie tel quel de la sortie dans traces_excerpt ; l'absence d'indicateur ne prouve une absence d'exploitation que sur la période couverte : dis laquelle. compromised si une preuve montre un indicateur ou une trace d'exploitation de la fiche, vulnerable avec traces suspected si un élément y correspond sans le confirmer, vulnerable si une preuve montre une version touchée ou malveillante sans indicateur confirmé, clean seulement si une preuve couvre la CVE pour cet actif (composant absent de l'inventaire des paquets ou de l'image, version corrigée), unknown sinon, avec ce qui manque. Les commandes de détection des fiches s'exécutent sans confirmation : utilise-les telles quelles. Un binaire introuvable dans le PATH ne prouve pas l'absence du composant (autre nom, autre chemin, bibliothèque embarquée) : inspecte le gestionnaire de paquets ou les fichiers (commandes de lecture : rpm -qa, dpkg -l, find sans -exec, ls), et si un outil lance une ressource éphémère propre à clotr (ex. un pod avec l'image du conteneur), utilise-le avant de conclure ; unknown seulement en dernier recours, avec ce qui manque. Si la fiche indique un composant de l'hôte : l'absence du composant dans une image ne prouve rien ; signale d'abord les hôtes (asset_type host), puis chaque workload réunissant une condition d'exposition (asset_type workload, runs_on), avec son statut hérité des hôtes et la condition mesurée dans detail. Une condition se mesure là où elle s'applique : réseau propre du workload, un pod partageant le réseau de l'hôte ne mesurant que l'hôte. Une version de compilateur ou de langage ne prouve pas un comportement : observe l'effet (pour un socket, la colonne sockets de /proc/net/protocols compte ceux du namespace réseau par protocole). Un fichier ou une commande absents ne prouvent une absence que si une source le dit. Les outils marqués « soumis à l'autorisation de l'utilisateur » ne s'appellent que si aucun autre outil ne permet de conclure ; un refus se signale en unknown. Les statuts signalés par les autres tâches te sont transmis : ne refais pas leurs actifs ; un hôte signalé sous une autre instance ne l'est que pour ce que cette instance vérifie, et le logiciel que la tienne y gère reste à vérifier."
 	}
 	if !o.Incident || !slices.Contains(o.Tools.Names(), lead.ToolName) {
 		return ""

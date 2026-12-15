@@ -30,6 +30,7 @@ type VoiceService struct {
 	Model        string   `yaml:"model"`
 	Voice        string   `yaml:"voice"`
 	ReadyTimeout Duration `yaml:"ready_timeout"`
+	IdleTimeout  Duration `yaml:"idle_timeout"`
 }
 
 const (
@@ -69,7 +70,7 @@ func (s VoiceService) validate(at string, fail func(string)) {
 	if s.URL == "" || err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https" {
 		fail(i18n.T("config.voice_url", at, s.URL))
 	}
-	if s.ReadyTimeout.Duration < 0 {
+	if s.ReadyTimeout.Duration < 0 || s.IdleTimeout.Duration < 0 {
 		fail(i18n.T("config.voice_ready", at))
 	}
 	if len(s.Command) > 0 && strings.TrimSpace(s.Command[0]) == "" {
