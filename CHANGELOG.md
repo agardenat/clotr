@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.115.0] - 2026-12-15
+- Modification : `cve_report` demande `entry_point` (active, inactive, unmeasured) et `access` (public, restricted) au lieu de `exposure` ; clotr en déduit l'exposition.
+- Modification : libellés d'exposition décrivant le point d'entrée (inactif ; actif, accès restreint ; actif et joignable ; non mesuré, traité comme exposé).
+- Modification : récapitulatif, une carte aux états différents cite les actifs de chaque état.
+- Correction : récapitulatif, chaque actif rattaché à l'entrée du plan qui le décrit le mieux (chemin, nom et environnement, instance) ; plages et listes d'hôtes (`node3008-3016`, `node3003/3004`) dépliées.
+
 ## [0.114.8] - 2026-12-15
 - Ajout : `ssh.exec(timeout="30s")`, commande arrêtée au bout du délai, erreur renvoyée à l'agent.
 - Correction : driver shell, une commande déjà démarrée n'est plus relancée quand la session tombe pendant son exécution.

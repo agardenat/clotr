@@ -206,7 +206,7 @@ func TestFicheIndicatorsAndPositives(t *testing.T) {
 	}
 	out := ev.Add("t1", "vm_exec", `{"host":"web1","argv":["sh","-c","rpm -qa --qf '%{NAME}' | grep openssh"]}`, "openssh-server 0:8.7p1-38.el9 openssh-8.7p1-38.el9.src.rpm", nil)
 	clean := ev.Add("t1", "vm_exec", `{"host":"web2","argv":["dpkg-query","-W","openssh-server"]}`, "openssh-server 1:9.6p1-3ubuntu13.5", nil)
-	if _, err := s.Tools()[1].Call(ctx, json.RawMessage(`{"cve":"CVE-2024-6387","asset":"vm/web1","asset_type":"host","status":"vulnerable","os":"rhel 9.4","exposure":"limited","conditions":"port 22 joignable depuis le seul réseau d'administration","detail":"openssh 0:8.7p1-38.el9","evidence":["`+out+`"]}`)); err != nil {
+	if _, err := s.Tools()[1].Call(ctx, json.RawMessage(`{"cve":"CVE-2024-6387","asset":"vm/web1","asset_type":"host","status":"vulnerable","os":"rhel 9.4","entry_point":"active","access":"restricted","conditions":"port 22 joignable depuis le seul réseau d'administration","detail":"openssh 0:8.7p1-38.el9","evidence":["`+out+`"]}`)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Tools()[1].Call(ctx, json.RawMessage(`{"cve":"CVE-2024-6387","asset":"vm/web2","asset_type":"host","status":"clean","os":"ubuntu 24.04 noble","detail":"1:9.6p1-3ubuntu13.5","evidence":["`+clean+`"]}`)); err != nil {
@@ -227,8 +227,8 @@ func TestFicheIndicatorsAndPositives(t *testing.T) {
 		"| Ubuntu | noble | openssh | corrigé | 1:9.6p1-3ubuntu13.3 |":                                       fiche,
 		"> **CNA redhat · Red Hat** [E001][E006] : ":                                                         fiche,
 		"**🟠 vm/web1** (hôte, rhel 9.4)\n\n- **Trouvé** : openssh 0:8.7p1-38.el9\n- **Corrigé dans** : 0:8.7p1-38.el9_4.1 (RHSA-2024:4312)": pos,
-		"**limitée** : port 22 joignable": pos,
-		"grep openssh`":                   pos,
+		"**point d'entrée actif, accès restreint** : port 22 joignable":                                                                     pos,
+		"grep openssh`": pos,
 	} {
 		if !strings.Contains(in, want) {
 			t.Fatalf("%q absent de\n%s", want, in)

@@ -110,6 +110,8 @@ type Finding struct {
 	Detail     string   `json:"detail"`
 	OS         string   `json:"os,omitempty"`
 	Exposure   string   `json:"exposure,omitempty"`
+	EntryPoint string   `json:"entry_point,omitempty"`
+	Access     string   `json:"access,omitempty"`
 	Conditions string   `json:"conditions,omitempty"`
 	Traces     string   `json:"traces,omitempty"`
 	TraceInfo  string   `json:"traces_detail,omitempty"`
@@ -576,11 +578,11 @@ type reportTool struct{ s *Store }
 func (reportTool) Name() string { return ReportTool }
 
 func (reportTool) Description() string {
-	return "Signale dès qu'il est établi le statut d'un actif (pour vulnerable ou compromised : après la mesure des prérequis d'exploitation) pour un sujet de la demande (CVE, GHSA ou compromission, identifiant exact de la fiche), appuyé par au moins une preuve [Exxx], celle du test qui détermine le statut : l'utilisateur le voit aussitôt et les autres tâches le reçoivent. status : compromised si une preuve montre un indicateur ou une trace d'exploitation de la fiche (fichier, empreinte, motif de journal, connexion, processus, persistance) ; vulnerable si une preuve montre une version touchée ou malveillante (selon la fiche) sans indicateur confirmé ; clean seulement si une preuve couvre la CVE pour cet actif (composant absent de l'inventaire des paquets ou de l'image, version corrigée, celle de sa distribution pour un paquet de distribution) ; unknown sinon (binaire introuvable dans le PATH, image non inspectée, version illisible, accès refusé), avec ce qui manque dans detail. asset : chemin stable instance/cible/namespace/objet[/conteneur] ou instance/hôte, toujours le même pour un même actif. asset_type (obligatoire) : host (VM, serveur, nœud), workload (pod, conteneur, déploiement), image, service (point d'accès managé, URL). os : la distribution lue dans /etc/os-release, au format « ID VERSION_ID VERSION_CODENAME » (ex. « ubuntu 22.04 jammy », « rhel 9.4 »), quand elle est connue : clotr y associe la version corrigée de la fiche. Pour vulnerable ou compromised : exposure (" + exposureRule + ") et conditions (ce qui a été mesuré, ex. « port 22 publié par le load balancer public », « module non chargé »), avec leur preuve. Pour vulnerable, quand la fiche publie des indicateurs : traces (" + tracesRule + "), traces_detail (indicateurs et journaux examinés, période qu'ils couvrent, ce qui manque pour trancher, ou ce qui empêche la recherche) et traces_evidence (sorties de la recherche) ; un workload qui prend le statut de ses hôtes en est dispensé. " + excerptRule + ". Si la fiche indique un composant de l'hôte : asset_type host ou workload ; un workload prend le statut de ses hôtes, cités dans runs_on et signalés avant lui, même si son image ne contient pas le composant. Re-signaler un actif remplace son statut (ex. unknown puis clean après inspection de l'image). Un signalement par actif et par CVE, puis poursuis."
+	return "Signale dès qu'il est établi le statut d'un actif (pour vulnerable ou compromised : après la mesure des prérequis d'exploitation) pour un sujet de la demande (CVE, GHSA ou compromission, identifiant exact de la fiche), appuyé par au moins une preuve [Exxx], celle du test qui détermine le statut : l'utilisateur le voit aussitôt et les autres tâches le reçoivent. status : compromised si une preuve montre un indicateur ou une trace d'exploitation de la fiche (fichier, empreinte, motif de journal, connexion, processus, persistance) ; vulnerable si une preuve montre une version touchée ou malveillante (selon la fiche) sans indicateur confirmé ; clean seulement si une preuve couvre la CVE pour cet actif (composant absent de l'inventaire des paquets ou de l'image, version corrigée, celle de sa distribution pour un paquet de distribution) ; unknown sinon (binaire introuvable dans le PATH, image non inspectée, version illisible, accès refusé), avec ce qui manque dans detail. asset : chemin stable instance/cible/namespace/objet[/conteneur] ou instance/hôte, toujours le même pour un même actif. asset_type (obligatoire) : host (VM, serveur, nœud), workload (pod, conteneur, déploiement), image, service (point d'accès managé, URL). os : la distribution lue dans /etc/os-release, au format « ID VERSION_ID VERSION_CODENAME » (ex. « ubuntu 22.04 jammy », « rhel 9.4 »), quand elle est connue : clotr y associe la version corrigée de la fiche. Pour vulnerable ou compromised : " + exposureRule + " ; conditions : ce qui a été mesuré (ex. « port 22 publié par le load balancer public », « module non chargé », « aucun processus ne charge la bibliothèque »), avec leur preuve ; clotr en déduit l'exposition affichée. Pour vulnerable, quand la fiche publie des indicateurs : traces (" + tracesRule + "), traces_detail (indicateurs et journaux examinés, période qu'ils couvrent, ce qui manque pour trancher, ou ce qui empêche la recherche) et traces_evidence (sorties de la recherche) ; un workload qui prend le statut de ses hôtes en est dispensé. " + excerptRule + ". Si la fiche indique un composant de l'hôte : asset_type host ou workload ; un workload prend le statut de ses hôtes, cités dans runs_on et signalés avant lui, même si son image ne contient pas le composant. Re-signaler un actif remplace son statut (ex. unknown puis clean après inspection de l'image). Un signalement par actif et par CVE, puis poursuis."
 }
 
 func (reportTool) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"cve":{"type":"string"},"asset":{"type":"string","description":"ex: k8s-prod/prod/web/web-7d9f/app ou vm-prod/web1"},"asset_type":{"type":"string","enum":["host","workload","image","service"]},"status":{"type":"string","enum":["clean","vulnerable","compromised","unknown"]},"os":{"type":"string","description":"ID VERSION_ID VERSION_CODENAME de /etc/os-release, ex: ubuntu 22.04 jammy"},"exposure":{"type":"string","enum":["exposed","limited","neutralized","unmeasured"],"description":"obligatoire pour vulnerable ou compromised"},"conditions":{"type":"string","description":"prérequis d'exploitation mesurés sur cet actif ; obligatoire pour vulnerable ou compromised"},"traces":{"type":"string","enum":["none_found","suspected","not_searchable"],"description":"pour vulnerable, quand la fiche publie des indicateurs : résultat de leur recherche"},"traces_detail":{"type":"string","description":"indicateurs et journaux examinés et période couverte, ce qui manque pour trancher, ou ce qui empêche la recherche"},"traces_evidence":{"type":"array","items":{"type":"string"},"description":"sorties de la recherche des indicateurs, ex: [\"E031\"]"},"traces_excerpt":{"type":"string","description":"pour suspected ou compromised : l'élément trouvé, recopié tel quel d'une sortie de traces_evidence"},"runs_on":{"type":"array","items":{"type":"string"},"description":"pour un workload et un composant de l'hôte : les hôtes qui l'exécutent, avec leur asset signalé"},"detail":{"type":"string","description":"version ou paquet trouvé, ou ce qui manque pour conclure"},"evidence":{"type":"array","items":{"type":"string"},"description":"preuve du test déterminant d'abord, ex: [\"E012\"]"}},"required":["cve","asset","asset_type","status","detail","evidence"]}`)
+	return json.RawMessage(`{"type":"object","properties":{"cve":{"type":"string"},"asset":{"type":"string","description":"ex: k8s-prod/prod/web/web-7d9f/app ou vm-prod/web1"},"asset_type":{"type":"string","enum":["host","workload","image","service"]},"status":{"type":"string","enum":["clean","vulnerable","compromised","unknown"]},"os":{"type":"string","description":"ID VERSION_ID VERSION_CODENAME de /etc/os-release, ex: ubuntu 22.04 jammy"},"entry_point":{"type":"string","enum":["active","inactive","unmeasured"],"description":"point d'entrée de la fiche sur cet actif ; obligatoire pour vulnerable ou compromised"},"access":{"type":"string","enum":["public","restricted"],"description":"accès au point d'entrée actif ; obligatoire quand entry_point vaut active"},"conditions":{"type":"string","description":"prérequis d'exploitation mesurés sur cet actif ; obligatoire pour vulnerable ou compromised"},"traces":{"type":"string","enum":["none_found","suspected","not_searchable"],"description":"pour vulnerable, quand la fiche publie des indicateurs : résultat de leur recherche"},"traces_detail":{"type":"string","description":"indicateurs et journaux examinés et période couverte, ce qui manque pour trancher, ou ce qui empêche la recherche"},"traces_evidence":{"type":"array","items":{"type":"string"},"description":"sorties de la recherche des indicateurs, ex: [\"E031\"]"},"traces_excerpt":{"type":"string","description":"pour suspected ou compromised : l'élément trouvé, recopié tel quel d'une sortie de traces_evidence"},"runs_on":{"type":"array","items":{"type":"string"},"description":"pour un workload et un composant de l'hôte : les hôtes qui l'exécutent, avec leur asset signalé"},"detail":{"type":"string","description":"version ou paquet trouvé, ou ce qui manque pour conclure"},"evidence":{"type":"array","items":{"type":"string"},"description":"preuve du test déterminant d'abord, ex: [\"E012\"]"}},"required":["cve","asset","asset_type","status","detail","evidence"]}`)
 }
 
 func (t reportTool) Call(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -590,7 +592,8 @@ func (t reportTool) Call(ctx context.Context, raw json.RawMessage) (string, erro
 		Status     string           `json:"status"`
 		Type       string           `json:"asset_type"`
 		OS         string           `json:"os"`
-		Exposure   string           `json:"exposure"`
+		EntryPoint string           `json:"entry_point"`
+		Access     string           `json:"access"`
 		Conditions string           `json:"conditions"`
 		Traces     string           `json:"traces"`
 		TraceInfo  string           `json:"traces_detail"`
@@ -611,16 +614,20 @@ func (t reportTool) Call(ctx context.Context, raw json.RawMessage) (string, erro
 		return "", fmt.Errorf("asset_type %q invalide : host (VM, serveur, nœud), workload (pod, conteneur), image ou service (point d'accès managé, URL)", a.Type)
 	}
 	positive := a.Status == Vulnerable || a.Status == Compromised
-	exposure, conditions := a.Exposure, oneLine(a.Conditions)
+	entry, reach, conditions := a.EntryPoint, a.Access, oneLine(a.Conditions)
+	var exposure string
 	if positive {
-		if !slices.Contains(exposures, exposure) {
-			return "", errors.New("exposure requis pour un actif vulnerable ou compromised : " + exposureRule)
+		if exposure, err = deriveExposure(entry, reach); err != nil {
+			return "", err
+		}
+		if entry != "active" {
+			reach = ""
 		}
 		if conditions == "" {
 			return "", errors.New("conditions requis pour un actif vulnerable ou compromised : ce qui a été mesuré des prérequis d'exploitation (point d'entrée de la fiche présent et actif, exposition réseau), ou pourquoi ce n'est pas mesurable")
 		}
 	} else {
-		exposure, conditions = "", ""
+		entry, reach, conditions = "", "", ""
 	}
 	asset := normAsset(a.Asset)
 	if asset == "" {
@@ -643,7 +650,7 @@ func (t reportTool) Call(ctx context.Context, raw json.RawMessage) (string, erro
 			return "", errors.New(msg)
 		}
 	}
-	f := &Finding{CVE: id, Asset: asset, Type: a.Type, Status: a.Status, Detail: detail, OS: oneLine(a.OS), Exposure: exposure, Conditions: conditions, Evidence: ids, Task: c.Task}
+	f := &Finding{CVE: id, Asset: asset, Type: a.Type, Status: a.Status, Detail: detail, OS: oneLine(a.OS), Exposure: exposure, EntryPoint: entry, Access: reach, Conditions: conditions, Evidence: ids, Task: c.Task}
 	t.s.mu.Lock()
 	if f.RunsOn, err = t.s.checkHost(id, a.Status, a.Type, a.RunsOn); err != nil {
 		t.s.mu.Unlock()
@@ -655,7 +662,7 @@ func (t reportTool) Call(ctx context.Context, raw json.RawMessage) (string, erro
 	}
 	for i, old := range t.s.findings {
 		if old.CVE == id && strings.EqualFold(old.Asset, asset) {
-			if old.Status == f.Status && old.Detail == f.Detail && old.Exposure == f.Exposure && old.Conditions == f.Conditions && old.OS == f.OS && old.Traces == f.Traces && old.TraceInfo == f.TraceInfo && old.Excerpt == f.Excerpt && slices.Equal(old.TraceProof, f.TraceProof) {
+			if old.Status == f.Status && old.Detail == f.Detail && old.Exposure == f.Exposure && old.EntryPoint == f.EntryPoint && old.Access == f.Access && old.Conditions == f.Conditions && old.OS == f.OS && old.Traces == f.Traces && old.TraceInfo == f.TraceInfo && old.Excerpt == f.Excerpt && slices.Equal(old.TraceProof, f.TraceProof) {
 				t.s.mu.Unlock()
 				return fmt.Sprintf("statut déjà signalé par %s : poursuis ta tâche", old.Task), nil
 			}
@@ -850,7 +857,25 @@ const tracesRule = "none_found si les indicateurs de la fiche ont été cherché
 
 const excerptRule = "pour suspected et compromised, traces_excerpt : l'élément trouvé (ligne de journal, chemin et empreinte, connexion, entrée de persistance), recopié tel quel d'une sortie citée dans traces_evidence (pour compromised, à défaut, dans evidence) ; clotr vérifie qu'il y figure et le montre comme preuve"
 
-const exposureRule = "exposed si les prérequis d'exploitation de la fiche sont réunis (point d'entrée de la fiche actif et joignable) ; limited si le point d'entrée de la fiche est actif mais son accès est restreint (réseau interne seulement, authentification requise, service non publié) ; neutralized si le point d'entrée de la fiche est absent ou désactivé par la configuration actuelle (service ou rôle non installé ou arrêté et désactivé, module non chargé ou non compilé, option ou directive absente, composant jamais exécuté) : non exploitable en l'état, exploitable si la configuration change ; unmeasured seulement si les prérequis ne peuvent pas être mesurés (outil indisponible, accès refusé), avec la raison dans conditions, jamais pour une mesure pas encore faite"
+const exposureRule = "entry_point : le point d'entrée de la fiche sur cet actif (service, rôle, module ou fonction qui reçoit l'attaque) ; active s'il est en service : processus qui charge ou exécute le composant touché pour traiter des données reçues, module chargé, option activée ; inactive s'il est mesuré absent ou à l'arrêt : service ou rôle non installé, ou arrêté et désactivé, module non chargé ou non compilé, option ou directive absente, aucun processus ne charge ni n'exécute le composant ; unmeasured seulement si la mesure est impossible (accès refusé, code applicatif illisible, outil indisponible), avec la raison dans conditions, jamais pour une mesure pas encore faite. access, quand entry_point vaut active : public si le point d'entrée est joignable depuis Internet ou un réseau non maîtrisé (ingress ou load balancer public, port publié) ; restricted s'il ne l'est que depuis un réseau interne, ou derrière une authentification"
+
+func deriveExposure(entry, access string) (string, error) {
+	switch entry {
+	case "inactive":
+		return Neutralized, nil
+	case "unmeasured":
+		return Unmeasured, nil
+	case "active":
+		switch access {
+		case "public":
+			return Exposed, nil
+		case "restricted":
+			return Limited, nil
+		}
+		return "", errors.New("access requis quand entry_point vaut active : " + exposureRule)
+	}
+	return "", errors.New("entry_point requis pour un actif vulnerable ou compromised : " + exposureRule)
+}
 
 func (f Finding) Icon() string {
 	if f.Status == Vulnerable && f.Traces == TracesSuspect {

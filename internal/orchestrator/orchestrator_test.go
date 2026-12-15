@@ -795,7 +795,7 @@ func TestCVEMode(t *testing.T) {
 	if o.advisoriesDone() == "" {
 		t.Fatal("fiches complètes non détectées")
 	}
-	if _, err := o.CVE.Tools()[1].Call(ctx, json.RawMessage(`{"cve":"CVE-2026-0001","asset":"k8s/prod/web","asset_type":"workload","status":"vulnerable","exposure":"exposed","conditions":"ingress public","detail":"8.2.4","evidence":["`+src+`"]}`)); err != nil {
+	if _, err := o.CVE.Tools()[1].Call(ctx, json.RawMessage(`{"cve":"CVE-2026-0001","asset":"k8s/prod/web","asset_type":"workload","status":"vulnerable","entry_point":"active","access":"public","conditions":"ingress public","detail":"8.2.4","evidence":["`+src+`"]}`)); err != nil {
 		t.Fatal(err)
 	}
 	defer i18n.SetReport(i18n.Report())

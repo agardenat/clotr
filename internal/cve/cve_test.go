@@ -78,8 +78,8 @@ func TestAdvisoryReportAndInbox(t *testing.T) {
 		`{"cve":"CVE-2026-0001","asset":"k/p","status":"clean","detail":"d","evidence":["` + out + `"]}`,
 		`{"cve":"CVE-2026-0001","asset":"k/p","asset_type":"pod","status":"clean","detail":"d","evidence":["` + out + `"]}`,
 		`{"cve":"CVE-2026-0001","asset":"k/p","asset_type":"host","status":"vulnerable","detail":"d","evidence":["` + out + `"]}`,
-		`{"cve":"CVE-2026-0001","asset":"k/p","asset_type":"host","status":"vulnerable","exposure":"exposed","detail":"d","evidence":["` + out + `"]}`,
-		`{"cve":"CVE-2026-0001","asset":"k/p","asset_type":"host","status":"vulnerable","exposure":"maybe","conditions":"c","detail":"d","evidence":["` + out + `"]}`,
+		`{"cve":"CVE-2026-0001","asset":"k/p","asset_type":"host","status":"vulnerable","entry_point":"active","access":"public","detail":"d","evidence":["` + out + `"]}`,
+		`{"cve":"CVE-2026-0001","asset":"k/p","asset_type":"host","status":"vulnerable","entry_point":"maybe","conditions":"c","detail":"d","evidence":["` + out + `"]}`,
 	}
 	for _, b := range bad {
 		if _, err := rep.Call(t1, json.RawMessage(b)); err == nil {
@@ -89,10 +89,10 @@ func TestAdvisoryReportAndInbox(t *testing.T) {
 	if _, err := rep.Call(t1, json.RawMessage(`{"cve":"CVE-2026-0001","asset":"k8s/prod/web/app","asset_type":"workload","status":"unknown","detail":"php absent du PATH","evidence":["`+out+`"]}`)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rep.Call(t1, json.RawMessage(`{"cve":"CVE-2026-0001","asset":"/k8s/prod/web/app/","asset_type":"workload","status":"vulnerable","exposure":"exposed","conditions":"ingress public","os":"debian 12 bookworm","detail":"php 8.2.4 < 8.2.27","evidence":["`+out+`"]}`)); err != nil {
+	if _, err := rep.Call(t1, json.RawMessage(`{"cve":"CVE-2026-0001","asset":"/k8s/prod/web/app/","asset_type":"workload","status":"vulnerable","entry_point":"active","access":"public","conditions":"ingress public","os":"debian 12 bookworm","detail":"php 8.2.4 < 8.2.27","evidence":["`+out+`"]}`)); err != nil {
 		t.Fatal(err)
 	}
-	if res, err := rep.Call(t2, json.RawMessage(`{"cve":"CVE-2026-0001","asset":"k8s/prod/web/app","asset_type":"workload","status":"vulnerable","exposure":"exposed","conditions":"ingress public","os":"debian 12 bookworm","detail":"php 8.2.4 < 8.2.27","evidence":["`+out+`"]}`)); err != nil || !strings.Contains(res, "déjà signalé par t1") {
+	if res, err := rep.Call(t2, json.RawMessage(`{"cve":"CVE-2026-0001","asset":"k8s/prod/web/app","asset_type":"workload","status":"vulnerable","entry_point":"active","access":"public","conditions":"ingress public","os":"debian 12 bookworm","detail":"php 8.2.4 < 8.2.27","evidence":["`+out+`"]}`)); err != nil || !strings.Contains(res, "déjà signalé par t1") {
 		t.Fatalf("doublon: %q %v", res, err)
 	}
 	if _, err := rep.Call(t2, json.RawMessage(`{"cve":"CVE-2026-0001","asset":"vm/web1","asset_type":"host","status":"clean","detail":"paquet php absent (rpm -q)","evidence":["`+out+`"]}`)); err != nil {
@@ -123,7 +123,7 @@ func TestAdvisoryReportAndInbox(t *testing.T) {
 		t.Fatalf("ordre des blocs: %v", order)
 	}
 	sec := strings.Join([]string{blocks[BlockKey("CVE-2026-0001", BlockVerdict)], blocks[BlockKey("CVE-2026-0001", BlockFiche)], blocks[BlockKey("CVE-2026-0001", BlockPositives)], blocks[BlockKey("CVE-2026-0001", BlockNegatives)]}, "\n")
-	for _, want := range []string{"- **Score**: CVSS 3.1 9.8 CRITICAL", "🚨 1 vulnerable", "✅ 1 clean", "1 exposed", "Indicator search on the vulnerable assets: 1 no published indicator", "**🚨 k8s/prod/web/app** (workload, debian 12 bookworm)\n\n- **Found**: php 8.2.4 < 8.2.27\n- **Exposure**: **exposed**: ingress public\n- **Exploitation traces**: **no published indicator**\n- **Deciding test**: `k8s_pod_exec` [E002]\n- **Evidence**: [E002]", "**Hosts** (1)", "- `vm` (1): web1"} {
+	for _, want := range []string{"- **Score**: CVSS 3.1 9.8 CRITICAL", "🚨 1 vulnerable", "✅ 1 clean", "1 with an active, reachable entry point", "Indicator search on the vulnerable assets: 1 no published indicator", "**🚨 k8s/prod/web/app** (workload, debian 12 bookworm)\n\n- **Found**: php 8.2.4 < 8.2.27\n- **Exposure**: **entry point active and reachable**: ingress public\n- **Exploitation traces**: **no published indicator**\n- **Deciding test**: `k8s_pod_exec` [E002]\n- **Evidence**: [E002]", "**Hosts** (1)", "- `vm` (1): web1"} {
 		if !strings.Contains(sec, want) {
 			t.Fatalf("%q absent de\n%s", want, sec)
 		}
@@ -240,7 +240,7 @@ func TestBlocksCompact(t *testing.T) {
 		t.Helper()
 		extra := ""
 		if status == Vulnerable {
-			extra = `,"exposure":"limited","conditions":"php-fpm non publié"`
+			extra = `,"entry_point":"active","access":"restricted","conditions":"php-fpm non publié"`
 		}
 		if _, err := s.Tools()[1].Call(ctx, json.RawMessage(`{"cve":"`+cve+`","asset":"`+asset+`","asset_type":"`+typ+`","status":"`+status+`","detail":"`+detail+`","evidence":["`+e+`"]`+extra+`}`)); err != nil {
 			t.Fatal(err)
@@ -262,8 +262,8 @@ func TestBlocksCompact(t *testing.T) {
 	neg := blocks[BlockKey("CVE-2026-0010", BlockNegatives)]
 	for want, in := range map[string]string{
 		"🟠 1 vulnerable · ❓ 1 undetermined · ✅ 51 clean (53 assets)": verdict,
-		"1 limited exposure": verdict,
-		"**🟠 k8s/prod/ns0/legacy/php** (workload)\n\n- **Found**: php 8.1.2\n- **Exposure**: **limited**: php-fpm non publié\n- **Deciding test**: `rpm -qa | grep php` [E001]": pos,
+		"1 with an active entry point, restricted access":            verdict,
+		"**🟠 k8s/prod/ns0/legacy/php** (workload)\n\n- **Found**: php 8.1.2\n- **Exposure**: **entry point active, restricted access**: php-fpm non publié\n- **Deciding test**: `rpm -qa | grep php` [E001]": pos,
 		"**❓ vm/web2** (host)\n\n- **What is missing**: accès refusé": unk,
 		"**Workloads** (50)":                             neg,
 		"- `k8s/prod/ns0` (17): app-0/main, app-12/main": neg,
@@ -314,9 +314,9 @@ func TestSubjectsAndCompromise(t *testing.T) {
 		t.Fatal("commande de recherche des indicateurs exécutée sans contrôle de lecture seule")
 	}
 	for _, b := range []string{
-		`{"cve":"` + subject + `","asset":"gw/beta","asset_type":"service","status":"vulnerable","exposure":"unmeasured","conditions":"non mesuré","detail":"d","evidence":["` + e + `"]}`,
-		`{"cve":"` + subject + `","asset":"gw/beta","asset_type":"service","status":"vulnerable","exposure":"unmeasured","conditions":"non mesuré","traces":"maybe","traces_detail":"x","detail":"d","evidence":["` + e + `"]}`,
-		`{"cve":"` + subject + `","asset":"gw/beta","asset_type":"service","status":"vulnerable","exposure":"unmeasured","conditions":"non mesuré","traces":"none_found","detail":"d","evidence":["` + e + `"]}`,
+		`{"cve":"` + subject + `","asset":"gw/beta","asset_type":"service","status":"vulnerable","entry_point":"unmeasured","conditions":"non mesuré","detail":"d","evidence":["` + e + `"]}`,
+		`{"cve":"` + subject + `","asset":"gw/beta","asset_type":"service","status":"vulnerable","entry_point":"unmeasured","conditions":"non mesuré","traces":"maybe","traces_detail":"x","detail":"d","evidence":["` + e + `"]}`,
+		`{"cve":"` + subject + `","asset":"gw/beta","asset_type":"service","status":"vulnerable","entry_point":"unmeasured","conditions":"non mesuré","traces":"none_found","detail":"d","evidence":["` + e + `"]}`,
 	} {
 		if _, err := s.Tools()[1].Call(ctx, json.RawMessage(b)); err == nil {
 			t.Fatalf("accepté sans recherche des indicateurs: %s", b)
@@ -326,10 +326,10 @@ func TestSubjectsAndCompromise(t *testing.T) {
 		t.Fatal("kind invalide accepté")
 	}
 	logs := ev.Add("t1", "ssh_grep", "{}", "/var/log/gw/access.log:10.0.0.9 - - [01/Dec/2026] \"GET /x HTTP/1.1\" 200\n/tmp/.x  sha256 ab12", nil)
-	if _, err := s.Tools()[1].Call(ctx, json.RawMessage(`{"cve":"`+subject+`","asset":"gw/alpha","asset_type":"service","status":"compromised","exposure":"exposed","conditions":"c","traces_excerpt":"/tmp/.x sha256 ff00","traces_evidence":["`+logs+`"],"detail":"d","evidence":["`+e+`"]}`)); err == nil || !strings.Contains(err.Error(), "introuvable") {
+	if _, err := s.Tools()[1].Call(ctx, json.RawMessage(`{"cve":"`+subject+`","asset":"gw/alpha","asset_type":"service","status":"compromised","entry_point":"active","access":"public","conditions":"c","traces_excerpt":"/tmp/.x sha256 ff00","traces_evidence":["`+logs+`"],"detail":"d","evidence":["`+e+`"]}`)); err == nil || !strings.Contains(err.Error(), "introuvable") {
 		t.Fatalf("extrait absent de la preuve accepté: %v", err)
 	}
-	if _, err := s.Tools()[1].Call(ctx, json.RawMessage(`{"cve":"`+subject+`","asset":"gw/alpha","asset_type":"service","status":"compromised","exposure":"exposed","conditions":"c","detail":"d","evidence":["`+e+`"]}`)); err == nil || !strings.Contains(err.Error(), "traces_excerpt requis") {
+	if _, err := s.Tools()[1].Call(ctx, json.RawMessage(`{"cve":"`+subject+`","asset":"gw/alpha","asset_type":"service","status":"compromised","entry_point":"active","access":"public","conditions":"c","detail":"d","evidence":["`+e+`"]}`)); err == nil || !strings.Contains(err.Error(), "traces_excerpt requis") {
 		t.Fatalf("compromis sans extrait accepté: %v", err)
 	}
 	reports := map[string]string{
@@ -339,7 +339,7 @@ func TestSubjectsAndCompromise(t *testing.T) {
 		"gw/other": `"status":"clean"`,
 	}
 	for asset, r := range reports {
-		if _, err := s.Tools()[1].Call(ctx, json.RawMessage(`{"cve":"`+subject+`","asset":"`+asset+`","asset_type":"service",`+r+`,"exposure":"unmeasured","conditions":"non mesuré","detail":"d","evidence":["`+e+`"]}`)); err != nil {
+		if _, err := s.Tools()[1].Call(ctx, json.RawMessage(`{"cve":"`+subject+`","asset":"`+asset+`","asset_type":"service",`+r+`,"entry_point":"unmeasured","conditions":"non mesuré","detail":"d","evidence":["`+e+`"]}`)); err != nil {
 			t.Fatalf("%s: %v", asset, err)
 		}
 	}
@@ -402,7 +402,7 @@ func TestHostComponent(t *testing.T) {
 	}
 	report := func(asset, status, extra string) error {
 		if status == Vulnerable {
-			extra += `,"exposure":"exposed","conditions":"c"`
+			extra += `,"entry_point":"active","access":"public","conditions":"c"`
 		}
 		_, err := rep.Call(ctx, json.RawMessage(`{"cve":"CVE-2026-0020","asset":"`+asset+`","status":"`+status+`","detail":"d","evidence":["`+e+`"]`+extra+`}`))
 		return err

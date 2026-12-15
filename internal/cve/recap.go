@@ -1,9 +1,11 @@
 package cve
 
 import (
+	"fmt"
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -42,6 +44,7 @@ type recapSubject struct {
 	positive []*recapCard
 	unknown  []*recapCard
 	rows     []*recapRow
+	top      map[*recapCard]int
 }
 
 func Recap(md string) string {
@@ -189,11 +192,23 @@ func Recap(md string) string {
 	return b.String()
 }
 
+var legacyExposure = []struct{ label, level string }{
+	{"neutralisée par la configuration", Neutralized}, {"neutralized by the configuration", Neutralized},
+	{"limitée", Limited}, {"limited", Limited},
+	{"non mesurée", Unmeasured}, {"not measured", Unmeasured},
+	{"exposé", Exposed}, {"exposed", Exposed},
+}
+
 func (c *recapCard) level() string {
 	e := strings.TrimPrefix(c.exposure, "**")
 	for _, x := range []string{Neutralized, Limited, Exposed, Unmeasured} {
 		if strings.HasPrefix(e, i18n.R("cve.exp1."+x)) {
 			return x
+		}
+	}
+	for _, l := range legacyExposure {
+		if strings.HasPrefix(e, l.label) {
+			return l.level
 		}
 	}
 	return ""
@@ -225,14 +240,25 @@ func tracesOf(cards []*recapCard) string {
 }
 
 func stateOf(cards []*recapCard) string {
-	var out []string
+	by := map[string][]string{}
+	var levels []string
 	for _, x := range exposures {
 		for _, c := range cards {
 			if c.level() == x {
-				out = append(out, ExposureIcon(x)+" "+i18n.R("cve.exp1."+x))
-				break
+				if len(by[x]) == 0 {
+					levels = append(levels, x)
+				}
+				by[x] = append(by[x], c.asset)
 			}
 		}
+	}
+	var out []string
+	for _, x := range levels {
+		s := ExposureIcon(x) + " " + i18n.R("cve.exp1."+x)
+		if len(levels) > 1 {
+			s += " (" + strings.Join(by[x], ", ") + ")"
+		}
+		out = append(out, s)
 	}
 	return strings.Join(out, " · ")
 }
@@ -247,22 +273,57 @@ func stateIn(text string) string {
 	return ""
 }
 
+func rowText(text string) string {
+	lower := strings.ToLower(text)
+	return lower + " " + strings.Join(expandRanges(lower), " ")
+}
+
+func (s *recapSubject) score(c *recapCard, lower string) int {
+	a := strings.ToLower(c.asset)
+	if strings.Contains(lower, a) {
+		return 10
+	}
+	leaf, parent := leafOf(a), parentOf(a)
+	n := 0
+	if len(leaf) > 3 && containsWord(lower, leaf) {
+		n += 2
+	}
+	if parent != "" && len(parent) > 3 && containsWord(lower, parent) {
+		n += 2
+	}
+	if n > 0 {
+		if inst, _, ok := strings.Cut(a, "/"); ok && containsWord(lower, inst) {
+			n++
+		}
+	}
+	return n
+}
+
+func (s *recapSubject) best(c *recapCard) int {
+	if s.top == nil {
+		s.top = map[*recapCard]int{}
+		for _, r := range s.rows {
+			if r.cells[colMitigation] == "" && r.cells[colFix] == "" {
+				continue
+			}
+			lower := rowText(r.asset + " " + r.detail)
+			for _, x := range s.positive {
+				s.top[x] = max(s.top[x], s.score(x, lower))
+			}
+		}
+	}
+	return s.top[c]
+}
+
 func (s *recapSubject) cardsFor(text string) []*recapCard {
+	lower := rowText(text)
 	var out []*recapCard
 	for _, c := range s.positive {
-		if strings.Contains(text, c.asset) {
+		if n := s.score(c, lower); n > 0 && n >= s.best(c) {
 			out = append(out, c)
 		}
 	}
 	if len(out) == 0 {
-		for _, c := range s.positive {
-			if i := strings.LastIndex(c.asset, "/"); i >= 0 && len(c.asset)-i > 4 && strings.Contains(text, c.asset[i+1:]) {
-				out = append(out, c)
-			}
-		}
-	}
-	if len(out) == 0 {
-		lower := strings.ToLower(text)
 		for _, c := range s.positive {
 			if slices.ContainsFunc(assetTokens(c.asset), func(tok string) bool { return containsWord(lower, tok) }) {
 				out = append(out, c)
@@ -271,6 +332,55 @@ func (s *recapSubject) cardsFor(text string) []*recapCard {
 	}
 	if len(out) == 0 && len(s.positive) == 1 {
 		return s.positive
+	}
+	return out
+}
+
+func leafOf(asset string) string {
+	return strings.ToLower(asset[strings.LastIndex(asset, "/")+1:])
+}
+
+func parentOf(asset string) string {
+	parts := strings.Split(strings.ToLower(asset), "/")
+	if len(parts) < 3 {
+		return ""
+	}
+	return parts[len(parts)-2]
+}
+
+var hostRange = regexp.MustCompile(`([\p{L}][\p{L}\d_-]*?[\p{L}_-])(\d+)((?:\s*[-/]\s*\d+)+)`)
+
+func expandRanges(text string) []string {
+	var out []string
+	for _, m := range hostRange.FindAllStringSubmatch(text, -1) {
+		prefix, first := m[1], m[2]
+		prev := first
+		out = append(out, prefix+first)
+		rest := m[3]
+		for rest != "" {
+			rest = strings.TrimSpace(rest)
+			sep := rest[0]
+			rest = strings.TrimSpace(rest[1:])
+			n := 0
+			for n < len(rest) && rest[n] >= '0' && rest[n] <= '9' {
+				n++
+			}
+			num := rest[:n]
+			rest = rest[n:]
+			if sep == '-' && len(num) == len(prev) {
+				a, _ := strconv.Atoi(prev)
+				b, _ := strconv.Atoi(num)
+				if b > a && b-a <= 500 {
+					for i := a + 1; i < b; i++ {
+						out = append(out, prefix+fmt.Sprintf("%0*d", len(num), i))
+					}
+				}
+			}
+			if len(num) == len(first) {
+				out = append(out, prefix+num)
+			}
+			prev = num
+		}
 	}
 	return out
 }

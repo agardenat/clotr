@@ -116,7 +116,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 | `--upgrade` (`--modop`) | mode opératoire de mise à jour |
 | `--watch` (`--suivi`), `--watch-for`, `--watch-every` | suivi en direct, minuté par `--watch-for` ou par une durée dans la demande |
 | `--minutes` (`--cr`) | compte rendu de réunion |
-| `--cve[="<sujet>"]` | exposition à des CVE, GHSA ou compromissions ; chaque instance désignée par la demande, sinon proposée, dont les plateformes recoupent celles de la fiche est vérifiée ; paquet de distribution comparé à la version corrigée de sa distribution |
+| `--cve[="<sujet>"]` | exposition à des CVE, GHSA ou compromissions ; chaque instance désignée par la demande, sinon proposée, dont les plateformes recoupent celles de la fiche est vérifiée ; paquet de distribution comparé à la version corrigée de sa distribution ; exposition déduite du point d'entrée (actif, inactif, non mesuré) et de son accès (public, restreint) |
 | `--dat iac\|drift\|clean` | document d'architecture technique |
 | `--diagram iac\|drift\|clean` | schéma d'architecture |
 | `--ticket [id]` | ticket de la demande |

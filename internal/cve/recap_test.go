@@ -25,13 +25,13 @@ const recapReport = `> CVE-2026-11111 et CVE-2026-22222 sur le client
 **🚨 vm-a** (hôte, RHEL 9)
 
 - **Trouvé** : openjdk 17.0.1 [E010-E011][E012, E013]
-- **Exposition** : **exposée** : port 8443 publié [E012]
+- **Exposition** : **point d'entrée actif et joignable** : port 8443 publié [E012]
 - **Test déterminant** : java -version
 
 **🟡 vm-d** (hôte, RHEL 9)
 
 - **Trouvé** : openjdk 17.0.2 [E014]
-- **Exposition** : **neutralisée par la configuration** : module jmx non chargé [E015]
+- **Exposition** : **point d'entrée inactif** : module jmx non chargé [E015]
 
 ## 4. Actifs indéterminés
 
@@ -74,14 +74,14 @@ func TestRecap(t *testing.T) {
 
 ## 🚨 CVE-2026-11111 · vm-a
 
-- **En l'état** : 🚨 exposé
+- **En l'état** : 🚨 point d'entrée actif et joignable
 - **Pourquoi positif** : openjdk 17.0.1, dans la plage touchée < 17.0.9
 - **Mitigation immédiate** : filtrer le port 8443 | ou couper le service
 - **Correctif définitif (fix / patch)** : openjdk 17.0.9 par le dépôt RHEL
 
 ## 🟡 CVE-2026-11111 · vm-d
 
-- **En l'état** : 🟡 neutralisée par la configuration
+- **En l'état** : 🟡 point d'entrée inactif
 - **Pourquoi positif** : openjdk 17.0.2
 - **Mitigation immédiate** : aucune, service interne
 - **Correctif définitif (fix / patch)** : openjdk 17.0.9
@@ -131,7 +131,7 @@ func TestExposureIcons(t *testing.T) {
 		t.Fatalf("icons %q", got)
 	}
 	v := verdict(finds)
-	for _, want := range []string{"🚨 1 exposé(s)", "🚨 1 exposition non mesurée", "🟠 1 à exposition limitée", "🟡 1 neutralisé(s) par la configuration"} {
+	for _, want := range []string{"🚨 1 à point d'entrée actif et joignable", "🚨 1 à point d'entrée non mesuré, traité comme exposé", "🟠 1 à point d'entrée actif, accès restreint", "🟡 1 à point d'entrée inactif"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("verdict sans %q :\n%s", want, v)
 		}
@@ -177,19 +177,19 @@ const groupedPlanReport = `# CVE-2026-33333 — kernel
 
 **🟠 dl-x/sales-prd/sales-prd-master0.cloud.example.test** (hôte, rhel 8.10)
 
-- **Exposition** : **limitée** : réseau interne [E001]
+- **Exposition** : **point d'entrée actif, accès restreint** : réseau interne [E001]
 
 **🟠 dl-x/sales-prd/sales-prd-executor1.cloud.example.test** (hôte, rhel 8.10)
 
-- **Exposition** : **limitée** : réseau interne [E002]
+- **Exposition** : **point d'entrée actif, accès restreint** : réseau interne [E002]
 
 **🟡 dl-x/freeipa/idmnode18.cloud.example.test** (hôte, rhel 9.6)
 
-- **Exposition** : **neutralisée par la configuration** : option absente [E003]
+- **Exposition** : **point d'entrée inactif** : option absente [E003]
 
 **🚨 dl-x/sales-prod/sales-prod-master0.cloud.example.test** (hôte, rhel 8.10)
 
-- **Exposition** : **exposée** : publié [E004]
+- **Exposition** : **point d'entrée actif et joignable** : publié [E004]
 
 ## 6. Plan d'action
 
@@ -208,9 +208,9 @@ func TestRecapMatchesGroupedPlanEntries(t *testing.T) {
 	i18n.SetReport("fr")
 	got := Recap(groupedPlanReport)
 	for _, want := range []string{
-		"## 🟠 CVE-2026-33333 · sales-prd (2 hôtes : master0, executor1)\n\n- **En l'état** : 🟠 limitée\n",
-		"## 🟡 CVE-2026-33333 · FreeIPA idmnode18 (RHEL 9.6)\n\n- **En l'état** : 🟡 neutralisée par la configuration\n",
-		"## 🚨 CVE-2026-33333 · sales-prod master0\n\n- **En l'état** : 🚨 exposé\n",
+		"## 🟠 CVE-2026-33333 · sales-prd (2 hôtes : master0, executor1)\n\n- **En l'état** : 🟠 point d'entrée actif, accès restreint\n",
+		"## 🟡 CVE-2026-33333 · FreeIPA idmnode18 (RHEL 9.6)\n\n- **En l'état** : 🟡 point d'entrée inactif\n",
+		"## 🚨 CVE-2026-33333 · sales-prod master0\n\n- **En l'état** : 🚨 point d'entrée actif et joignable\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in:\n%s", want, got)
@@ -233,5 +233,62 @@ func TestContainsWord(t *testing.T) {
 		if got := containsWord(c.text, c.word); got != c.want {
 			t.Errorf("containsWord(%q, %q) = %v", c.text, c.word, got)
 		}
+	}
+}
+
+func TestRecapMixedStatesNameTheirAssets(t *testing.T) {
+	defer i18n.SetReport(i18n.Report())
+	i18n.SetReport("fr")
+	md := "# CVE-2026-55555 — lib\n\n## 3. Actifs positifs\n\n" +
+		"**🚨 k8s/prod/api** (charge de travail)\n\n- **Exposition** : **point d'entrée non mesuré, traité comme exposé** : code illisible [E001]\n\n" +
+		"**🟠 k8s/preprod/api** (charge de travail)\n\n- **Exposition** : **point d'entrée actif, accès restreint** : réseau interne [E002]\n\n" +
+		"**🟠 k8s/dev/api** (charge de travail)\n\n- **Exposition** : **point d'entrée actif, accès restreint** : réseau interne [E003]\n\n" +
+		"## 6. Plan d'action\n\n1. **api (k8s/prod/api, k8s/preprod/api, k8s/dev/api)**\n   - Pourquoi positif : lib 1.0\n   - Correctif définitif : lib 1.1\n"
+	got := Recap(md)
+	want := "- **En l'état** : 🚨 point d'entrée non mesuré, traité comme exposé (k8s/prod/api) · 🟠 point d'entrée actif, accès restreint (k8s/preprod/api, k8s/dev/api)\n"
+	if !strings.Contains(got, want) {
+		t.Fatalf("absent : %q\n%s", want, got)
+	}
+}
+
+func TestRecapReadsLegacyExposureLabels(t *testing.T) {
+	defer i18n.SetReport(i18n.Report())
+	i18n.SetReport("fr")
+	md := "# CVE-2026-66666 — lib\n\n## 3. Actifs positifs\n\n**🟡 vm/a** (hôte)\n\n- **Exposition** : **neutralisée par la configuration** : module non chargé [E001]\n\n## 6. Plan d'action\n\n1. **vm/a**\n   - Correctif définitif : lib 2\n"
+	if got := Recap(md); !strings.Contains(got, "- **En l'état** : 🟡 point d'entrée inactif\n") {
+		t.Fatalf("%s", got)
+	}
+}
+
+func TestRecapAssignsEachAssetToItsBestPlanEntry(t *testing.T) {
+	defer i18n.SetReport(i18n.Report())
+	i18n.SetReport("fr")
+	card := func(icon, asset, label string) string {
+		return "**" + icon + " " + asset + "** (hôte)\n\n- **Exposition** : **" + label + "** : c [E001]\n\n"
+	}
+	md := "# CVE-2026-77777 — lib\n\n## 3. Actifs positifs\n\n" +
+		card("🟡", "vm-a/node3004", "point d'entrée inactif") +
+		card("🟡", "cdp-a/cm/node3004/PARCEL-1.0-1", "point d'entrée inactif") +
+		card("🟠", "cdp-a/cm/node3005/PARCEL-1.0-1", "point d'entrée actif, accès restreint") +
+		card("🟡", "k8s-a/c/api-prod/api", "point d'entrée inactif") +
+		card("🟠", "k8s-a/c/api-dev/api", "point d'entrée actif, accès restreint") +
+		"## 6. Plan d'action\n\n" +
+		"1. **node3004 (vm-a)**\n   - Correctif définitif : paquet\n" +
+		"2. **Parcel PARCEL 1.0-1 : cdp-a (node3004/3005)**\n   - Correctif définitif : parcel\n" +
+		"3. **api (k8s-a/c/api-prod/api)**\n   - Correctif définitif : image\n" +
+		"4. **api (api-dev)**\n   - Correctif définitif : image\n"
+	got := Recap(md)
+	for _, want := range []string{
+		"· node3004 (vm-a)\n\n- **En l'état** : 🟡 point d'entrée inactif\n",
+		"- **En l'état** : 🟠 point d'entrée actif, accès restreint (cdp-a/cm/node3005/PARCEL-1.0-1) · 🟡 point d'entrée inactif (cdp-a/cm/node3004/PARCEL-1.0-1)\n",
+		"· api (k8s-a/c/api-prod/api)\n\n- **En l'état** : 🟡 point d'entrée inactif\n",
+		"· api (api-dev)\n\n- **En l'état** : 🟠 point d'entrée actif, accès restreint\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("absent : %q", want)
+		}
+	}
+	if t.Failed() {
+		t.Log(got)
 	}
 }

@@ -99,7 +99,7 @@ func TestReportRejectsBackportedPackageOnce(t *testing.T) {
 	if !strings.Contains(s.advisories[0].Line(), "Red Hat Enterprise Linux 8 lib 0:1.0.6-5.el8_10") {
 		t.Fatalf("fiche transmise sans les paquets corrigés : %s", s.advisories[0].Line())
 	}
-	call := `{"cve":"CVE-2026-0031","asset":"vm/h1","asset_type":"host","status":"vulnerable","os":"rhel 8.10 ootpa","exposure":"neutralized","conditions":"c","detail":"lib 1.0.6-5.el8_10 installé, version touchée < 1.0.10","evidence":["` + e + `"]}`
+	call := `{"cve":"CVE-2026-0031","asset":"vm/h1","asset_type":"host","status":"vulnerable","os":"rhel 8.10 ootpa","entry_point":"inactive","conditions":"c","detail":"lib 1.0.6-5.el8_10 installé, version touchée < 1.0.10","evidence":["` + e + `"]}`
 	if _, err := s.Tools()[1].Call(ctx, json.RawMessage(call)); err == nil || !strings.Contains(err.Error(), "RHSA-2026:1") {
 		t.Fatalf("paquet rétroporté accepté comme touché : %v", err)
 	}
@@ -111,5 +111,41 @@ func TestReportRejectsBackportedPackageOnce(t *testing.T) {
 	}
 	if len(s.Findings()) != 1 {
 		t.Fatal("second envoi non enregistré")
+	}
+}
+
+func TestReportDerivesExposureFromEntryPoint(t *testing.T) {
+	ev := evidence.Open(t.TempDir(), 1)
+	e := ev.Add("t1", "x", "{}", "o", nil)
+	s := New([]string{"CVE-2026-0032"}, memory.NewStore(), ev, audit.Nop())
+	ctx := tools.WithCaller(context.Background(), tools.Caller{Task: "t1"})
+	if _, err := s.Tools()[0].Call(ctx, json.RawMessage(`{"cve":"CVE-2026-0032","product":"lib","affected":"< 2","fixed":"2","score":"CVSS 3.1 7.5 HIGH","host_component":false,"platforms":["linux"],"detection":"d","summary":"s","mitigation":"m","remediation":"r","commands":["ls"]}`)); err != nil {
+		t.Fatal(err)
+	}
+	report := func(asset, facts string) error {
+		_, err := s.Tools()[1].Call(ctx, json.RawMessage(`{"cve":"CVE-2026-0032","asset":"`+asset+`","asset_type":"workload","status":"vulnerable",`+facts+`"conditions":"c","detail":"lib 1","evidence":["`+e+`"]}`))
+		return err
+	}
+	for asset, facts := range map[string]string{
+		"k/a": `"entry_point":"inactive",`,
+		"k/b": `"entry_point":"inactive","access":"public",`,
+		"k/c": `"entry_point":"unmeasured",`,
+		"k/d": `"entry_point":"active","access":"restricted",`,
+		"k/e": `"entry_point":"active","access":"public",`,
+	} {
+		if err := report(asset, facts); err != nil {
+			t.Fatalf("%s : %v", asset, err)
+		}
+	}
+	want := map[string]string{"k/a": Neutralized, "k/b": Neutralized, "k/c": Unmeasured, "k/d": Limited, "k/e": Exposed}
+	for _, f := range s.Findings() {
+		if f.Exposure != want[f.Asset] {
+			t.Errorf("%s : %s, attendu %s", f.Asset, f.Exposure, want[f.Asset])
+		}
+	}
+	for _, facts := range []string{``, `"entry_point":"active",`, `"exposure":"limited",`} {
+		if err := report("k/z", facts); err == nil || !strings.Contains(err.Error(), "entry_point") {
+			t.Errorf("%q accepté : %v", facts, err)
+		}
 	}
 }
