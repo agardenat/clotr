@@ -49,6 +49,7 @@ var templateMsgs = map[string]msg{
 	"tpl.url":                      {"invalid URL: %w", "URL invalide : %w"},
 	"tpl.ssh.sudo_password":        {"password of %s refused by sudo on %s", "mot de passe de %s refusé par sudo sur %s"},
 	"tpl.ssh.at_load":              {"ssh: forbidden while the script loads", "ssh : interdit au chargement du script"},
+	"tpl.ssh.exec_timeout":         {"%s: command stopped after %s without finishing (timeout of the call)", "%s : commande arrêtée au bout de %s sans s'être terminée (délai de l'appel)"},
 	"tpl.ssh.no_connector":         {"no ssh connector in template %s", "aucun connecteur ssh dans le template %s"},
 	"tpl.ssh.no_paths":             {"template %s declares no ssh_paths: file reads are disabled", "le template %s ne déclare pas de ssh_paths : lectures de fichiers désactivées"},
 	"tpl.ssh.filter":               {"invalid filter", "filter invalide"},

@@ -327,3 +327,29 @@ func TestShellGatewayOpenedOneAtATime(t *testing.T) {
 		t.Fatal("passerelle ouverte deux fois en même temps")
 	}
 }
+
+func TestShellRetriesOnlyUnstartedCommand(t *testing.T) {
+	dir := t.TempDir()
+	gw := `echo $$ > ` + dir + `/pid; PS1='[u@h ~]$ ' exec sh -i`
+	s, err := NewShell(ShellOptions{Command: []string{"sh", "-c", gw}, MaxConns: 1, OpenTimeout: 20 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	ep := Endpoint{Host: "vm1"}
+	if res, err := s.ExecInput(ctx, ep, "echo a", "", 1024); err != nil || res.Stdout != "a\n" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	cmd := "echo run >> " + dir + "/count; kill -9 $(cat " + dir + "/pid); sleep 5"
+	if _, err := s.ExecInput(ctx, ep, cmd, "", 1024); err == nil {
+		t.Fatal("attendu : session terminée pendant la commande")
+	}
+	b, err := os.ReadFile(dir + "/count")
+	if err != nil || strings.Count(string(b), "run") != 1 {
+		t.Fatalf("commande lancée %q fois, %v", b, err)
+	}
+	if res, err := s.ExecInput(ctx, ep, "echo b", "", 1024); err != nil || res.Stdout != "b\n" {
+		t.Fatalf("%+v %v", res, err)
+	}
+}

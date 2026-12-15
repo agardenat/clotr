@@ -58,6 +58,10 @@ func (in *Instance) remote(ctx context.Context, tool string, t *Target, h *Host,
 const sudoAttempts = 3
 
 func (in *Instance) remoteExec(ctx context.Context, tool string, t *Target, h *Host, argv []string, maxBytes int, prefix ...string) (ssh.Result, error) {
+	return in.remoteExecWithin(ctx, tool, t, h, argv, maxBytes, 0, prefix...)
+}
+
+func (in *Instance) remoteExecWithin(ctx context.Context, tool string, t *Target, h *Host, argv []string, maxBytes int, timeout time.Duration, prefix ...string) (ssh.Result, error) {
 	if !in.allowed(ctx, access.Exec) {
 		return ssh.Result{}, i18n.E("tpl.access.required", "ssh exec", access.Exec)
 	}
@@ -79,7 +83,17 @@ func (in *Instance) remoteExec(ctx context.Context, tool string, t *Target, h *H
 	if err != nil {
 		return ssh.Result{}, err
 	}
-	return in.exec(ctx, pool, tool, t, ep, login, ssh.Exec(append(slices.Clone(prefix), argv...)), "", maxBytes)
+	cmd := ssh.Exec(append(slices.Clone(prefix), argv...))
+	if timeout <= 0 {
+		return in.exec(ctx, pool, tool, t, ep, login, cmd, "", maxBytes)
+	}
+	cctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	res, err := in.exec(cctx, pool, tool, t, ep, login, cmd, "", maxBytes)
+	if err != nil && ctx.Err() == nil && errors.Is(cctx.Err(), context.DeadlineExceeded) {
+		return ssh.Result{}, i18n.E("tpl.ssh.exec_timeout", where, timeout)
+	}
+	return res, err
 }
 
 const PowerShellEnvelope = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $ProgressPreference = 'SilentlyContinue'; "
@@ -409,10 +423,18 @@ func (in *Instance) sshAllowed(_ *starlark.Thread, b *starlark.Builtin, args sta
 }
 
 func (in *Instance) sshExec(thread *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
-	var host, target string
+	var host, target, timeoutS string
 	var argvL, prefixL *starlark.List
-	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "host", &host, "argv", &argvL, "target?", &target, "prefix?", &prefixL); err != nil {
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "host", &host, "argv", &argvL, "target?", &target, "prefix?", &prefixL, "timeout?", &timeoutS); err != nil {
 		return nil, err
+	}
+	var timeout time.Duration
+	if timeoutS != "" {
+		d, err := time.ParseDuration(timeoutS)
+		if err != nil || d <= 0 {
+			return nil, i18n.E("tpl.http.stream_timeout", timeoutS)
+		}
+		timeout = d
 	}
 	argv, err := stringList("argv", argvL)
 	if err != nil {
@@ -426,7 +448,7 @@ func (in *Instance) sshExec(thread *starlark.Thread, b *starlark.Builtin, args s
 	if err != nil {
 		return nil, err
 	}
-	res, err := in.remoteExec(threadCtx(thread), threadTool(thread), t, h, argv, maxRead, prefix...)
+	res, err := in.remoteExecWithin(threadCtx(thread), threadTool(thread), t, h, argv, maxRead, timeout, prefix...)
 	if err != nil {
 		return nil, err
 	}

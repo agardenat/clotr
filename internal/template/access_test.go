@@ -831,6 +831,56 @@ tool(name = "run", description = "d", schema = {"type": "object"}, fn = run, acc
 	}
 }
 
+type blockingSSH struct{}
+
+func (blockingSSH) ExecInput(ctx context.Context, _ ssh.Endpoint, cmd, _ string, _ int) (ssh.Result, error) {
+	if strings.Contains(cmd, "'fast'") {
+		return ssh.Result{Stdout: "ok\n"}, nil
+	}
+	<-ctx.Done()
+	return ssh.Result{}, ctx.Err()
+}
+
+func (blockingSSH) Close() {}
+
+func TestSSHExecTimeout(t *testing.T) {
+	tpl := writeTemplate(t, `name: x
+script: x.star
+connectors:
+  ssh: {driver: ssh, user: ops}
+`, `
+def discover(ctx):
+    return {"targets": [{"name": "t", "kind": "hosts", "hosts": [{"name": "node1"}]}]}
+
+def run(a):
+    r = catch(ssh.exec, host = "node1", argv = a["argv"], timeout = "200ms")
+    return r.error or r.value.stdout
+
+tool(name = "run", description = "d", schema = {"type": "object"}, fn = run, access = "exec")
+`)
+	in, err := NewInstance("i", tpl, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := in.Discover(context.Background(), "", 0, true); err != nil {
+		t.Fatal(err)
+	}
+	in.pool = blockingSSH{}
+	in.SetAccess(access.Exec)
+	run := toolMap(in)["i_run"]
+	if out, err := run(`{"argv":["echo","fast"]}`); err != nil || out != "ok\n" {
+		t.Fatalf("%q %v", out, err)
+	}
+	start := time.Now()
+	out, err := run(`{"argv":["grep","-c","x","/var/log/nginx/access.log"]}`)
+	if err != nil || !strings.Contains(out, "200ms") || !strings.Contains(out, "node1") {
+		t.Fatalf("%q %v", out, err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("arrêt trop lent : %s", d)
+	}
+}
+
 func TestSSHPowerShell(t *testing.T) {
 	tpl := writeTemplate(t, `name: x
 script: x.star

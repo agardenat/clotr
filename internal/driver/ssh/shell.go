@@ -85,7 +85,7 @@ func (s *Shell) ExecInput(ctx context.Context, e Endpoint, cmd, stdin string, ma
 		res, err := ss.run(ctx, cmd, stdin, maxBytes)
 		s.release(ss)
 		var sc shellClosed
-		if errors.As(err, &sc) && reused && attempt == 0 && ctx.Err() == nil {
+		if errors.As(err, &sc) && !sc.started && reused && attempt == 0 && ctx.Err() == nil {
 			continue
 		}
 		return res, err
@@ -145,7 +145,10 @@ func (s *Shell) release(ss *shellSession) {
 	s.idle = append(s.idle, ss)
 }
 
-type shellClosed struct{ host string }
+type shellClosed struct {
+	host    string
+	started bool
+}
 
 func (e shellClosed) Error() string { return i18n.T("ssh.shell_closed", e.host) }
 
@@ -478,7 +481,7 @@ func (ss *shellSession) run(ctx context.Context, cmd, stdin string, maxBytes int
 				ss.buf = append([]byte(nil), ss.buf[j+1:]...)
 				if err != nil {
 					ss.markDead()
-					return Result{}, shellClosed{ss.host}
+					return Result{}, shellClosed{ss.host, phase > 0}
 				}
 				r := Result{Stdout: stdout.String(), Stderr: stderr.String(), Exit: code, Truncated: stdout.truncated}
 				if r.Stderr != "" {
@@ -491,7 +494,7 @@ func (ss *shellSession) run(ctx context.Context, cmd, stdin string, maxBytes int
 		case b, ok := <-ss.chunks:
 			if !ok {
 				ss.markDead()
-				return Result{}, shellClosed{ss.host}
+				return Result{}, shellClosed{ss.host, phase > 0}
 			}
 			ss.buf = append(ss.buf, b...)
 		case <-ctx.Done():

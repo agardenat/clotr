@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.114.8] - 2026-12-15
+- Ajout : `ssh.exec(timeout="30s")`, commande arrêtée au bout du délai, erreur renvoyée à l'agent.
+- Correction : driver shell, une commande déjà démarrée n'est plus relancée quand la session tombe pendant son exécution.
+
 ## [0.114.7] - 2026-12-15
 - Ajout : lecture seule, `systemctl` avec un nom d'unité calculé (`$(…)` vérifié) après un verbe de consultation ; `kubectl config get-contexts|get-clusters|get-users|current-context|view` (sans `--raw`).
 - Modification : un script shell à la syntaxe invalide est renvoyé à l'agent pour correction, sans question à l'utilisateur.
