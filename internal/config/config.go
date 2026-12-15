@@ -143,7 +143,7 @@ func ValidLanguage(l string) bool {
 }
 
 func ValidUILanguage(l string) bool {
-	return l == "en" || l == "fr"
+	return l == "en" || l == "fr" || l == "auto"
 }
 
 func PeekUILanguage(path string) string {

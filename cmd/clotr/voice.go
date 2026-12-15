@@ -18,7 +18,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/agardenat/clotr/internal/catalog"
 	"github.com/agardenat/clotr/internal/config"
 	"github.com/agardenat/clotr/internal/i18n"
 	"github.com/agardenat/clotr/internal/llm"
@@ -233,26 +232,21 @@ func restatePrompt(greet bool, name string) string {
 const leadPrompt = "Tu es clotr, l'assistant d'exploitation qui parle à l'utilisateur pendant l'analyse d'un incident. Une piste vient d'apparaître : dis-la avec tes mots, sans la lire telle quelle, en précisant si elle est établie, probable ou à vérifier, sans code d'erreur long." + spokenStyle
 
 func (rt *app) spokenLine(ctx context.Context, system, user string) (string, error) {
-	role := rt.fastRole()
-	cands, err := rt.router.Candidates(role)
+	cands, err := rt.router.Light(rt.fastRole())
 	if err != nil {
 		return "", err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cands = slices.Clone(cands)
-	slices.SortStableFunc(cands, func(a, b catalog.ModelInfo) int { return config.TierRank(a.Tier) - config.TierRank(b.Tier) })
 	var last error
 	for _, m := range cands[:min(2, len(cands))] {
 		req := llm.Request{Model: m.ID, MaxTokens: 2000, ReasoningEffort: "low", Messages: []llm.Message{{Role: "system", Content: system}, {Role: "user", Content: user}}}
-		resp, err := rt.pool.Chat(ctx, m.Provider, req)
-		var api *llm.APIError
-		if errors.As(err, &api) && api.Status == http.StatusBadRequest {
-			req.ReasoningEffort = ""
-			resp, err = rt.pool.Chat(ctx, m.Provider, req)
-		}
+		resp, err := rt.lineCall(ctx, m.Provider, &req)
 		if err != nil {
 			last = err
+			if ctx.Err() != nil {
+				break
+			}
 			continue
 		}
 		if len(resp.Choices) == 0 {
@@ -268,6 +262,30 @@ func (rt *app) spokenLine(ctx context.Context, system, user string) (string, err
 		return line, nil
 	}
 	return "", last
+}
+
+func (rt *app) lineCall(ctx context.Context, provider string, req *llm.Request) (*llm.Response, error) {
+	var resp *llm.Response
+	var err error
+	for attempt := 0; attempt < 3; attempt++ {
+		resp, err = rt.pool.Chat(ctx, provider, *req)
+		var api *llm.APIError
+		if errors.As(err, &api) && api.Status == http.StatusBadRequest && req.ReasoningEffort != "" {
+			req.ReasoningEffort = ""
+			attempt--
+			continue
+		}
+		if err == nil || !llm.Transient(err) || ctx.Err() != nil {
+			return resp, err
+		}
+		wait := min(max(llm.RetryAfter(err), time.Second), 3*time.Second)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(wait):
+		}
+	}
+	return resp, err
 }
 
 func (rt *app) fastRole() string {

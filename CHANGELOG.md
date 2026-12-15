@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.114.2] - 2026-12-15
+- Ajout : `ui_language: auto` et `--ui-lang auto`, interface dans la langue de la demande (`run`, `plan`, chaque tour de `--chat`), sinon dans celle du système (`LC_ALL`, `LC_MESSAGES`, `LANG`).
+- Modification : `--speak`, phrases courtes (demande reformulée, pistes) rédigées par le modèle le plus rapide du catalogue, outils non exigés, politique souveraine respectée ; nouvel essai sur 429 et erreurs passagères.
+
 ## [0.114.1] - 2026-12-15
 - Ajout : `${CLOTR_CONFIG_DIR}`, répertoire de la configuration chargée, utilisable dans `voice.tts.command`.
 - Ajout : lecteur audio par défaut sous Windows (PowerShell, `Media.SoundPlayer`) ; `{file}` remplacé aussi à l'intérieur d'un argument de `voice.output`.

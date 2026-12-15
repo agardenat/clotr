@@ -3,6 +3,7 @@ package i18n
 import (
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 )
@@ -10,6 +11,8 @@ import (
 var (
 	ui, report = "en", "en"
 	uiSet      bool
+	uiAuto     bool
+	uiHint     string
 )
 
 func norm(l string) string {
@@ -20,12 +23,48 @@ func norm(l string) string {
 }
 
 func SetUI(l string) {
-	ui, uiSet = norm(l), true
+	uiSet = true
+	setUI(l)
 }
 
 func DefaultUI(l string) {
 	if !uiSet {
-		ui = norm(l)
+		setUI(l)
+	}
+}
+
+func setUI(l string) {
+	uiAuto = l == "auto"
+	if uiAuto {
+		ui = uiHint
+		if ui == "" {
+			ui = systemLanguage()
+		}
+		return
+	}
+	ui = norm(l)
+}
+
+func systemLanguage() string {
+	for _, k := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
+		if v := os.Getenv(k); v != "" {
+			if strings.HasPrefix(strings.ToLower(v), "fr") {
+				return "fr"
+			}
+			return "en"
+		}
+	}
+	return "en"
+}
+
+func UIFrom(text string) {
+	l, ok := Guess(text)
+	if !ok {
+		return
+	}
+	uiHint = l
+	if uiAuto {
+		ui = l
 	}
 }
 

@@ -56,6 +56,22 @@ func (r *Router) Policy(role string) string {
 	return r.cfg.Routing.Sovereign
 }
 
+func (r *Router) Light(role string) ([]catalog.ModelInfo, error) {
+	policy := r.Policy(role)
+	var out []catalog.ModelInfo
+	for _, m := range r.cat.Models {
+		if policy == "require" && !m.Sovereign {
+			continue
+		}
+		out = append(out, m)
+	}
+	if len(out) == 0 {
+		return nil, i18n.E("router.no_model", role, "", false, 0, policy)
+	}
+	r.sort(out, policy)
+	return out, nil
+}
+
 func (r *Router) Candidates(role string) ([]catalog.ModelInfo, error) {
 	rc, ok := r.cfg.Roles[role]
 	if !ok {
@@ -88,6 +104,11 @@ func (r *Router) Candidates(role string) ([]catalog.ModelInfo, error) {
 	if len(out) == 0 {
 		return nil, i18n.E("router.no_model", role, rc.Tier, rc.Tools, rc.MinContext, policy)
 	}
+	r.sort(out, policy)
+	return out, nil
+}
+
+func (r *Router) sort(out []catalog.ModelInfo, policy string) {
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]
 		if policy == "prefer" && a.Sovereign != b.Sovereign {
@@ -104,5 +125,4 @@ func (r *Router) Candidates(role string) ([]catalog.ModelInfo, error) {
 		}
 		return a.ID < b.ID
 	})
-	return out, nil
 }

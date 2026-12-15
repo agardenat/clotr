@@ -54,7 +54,7 @@ func (v *VoiceConf) applyDefaults() {
 func (v *VoiceConf) validate(fail func(string)) {
 	v.TTS.validate("voice.tts", fail)
 	for _, k := range slices.Sorted(maps.Keys(v.Languages)) {
-		if !ValidUILanguage(k) {
+		if k != "fr" && k != "en" {
 			fail(i18n.T("config.voice_language", k))
 		}
 		v.Languages[k].TTS.validate("voice.languages."+k+".tts", fail)

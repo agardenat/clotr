@@ -61,7 +61,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 
 - `providers`, `profiles`, `roles`, `routing` : endpoints, capacités des modèles, rôles, politique souveraine.
 - `limits`, `catalog`, `audit`, `sessions` : limites d'exécution, cache, répertoires.
-- `language`, `ui_language` : langue des rapports, langue de l'interface.
+- `language`, `ui_language` : langue des rapports, langue de l'interface (`auto` : langue de la demande).
 - `instances`, `params`, `templates` : cibles et paramètres par défaut.
 - `clients/<client>.yaml` : instances d'un client, projets, `vars`, `params`, `tunnel`, `access`, `compliance`.
 - `local/` : surcharge personnelle non versionnée ; invalide, ignorée et signalée pour la mise à jour de la configuration.
@@ -102,7 +102,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 | `--sovereign any\|prefer\|require`, `--confidential` | politique souveraine |
 | `--access read\|exec\|create` | niveau d'accès |
 | `--pending` | avec `-s`, validation et exécution des commandes mises en attente par un run sans terminal, rapport mis à jour |
-| `--lang`, `--ui-lang` | langue du rapport, de l'interface |
+| `--lang`, `--ui-lang` | langue du rapport, de l'interface (`auto` : langue de la demande) |
 | `--web yes\|no` | recherche web |
 | `-o`, `--json`, `--raw`, `-q`, `--plain` | sortie et progression |
 | `--progress-json` | progression en JSON Lines sur stderr, un objet par événement |
@@ -166,7 +166,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 
 ### Voix
 
-- `--speak` : demande reformulée au démarrage (salutation par le prénom au premier échange du jour), pistes d'incident reformulées, résumé de la réponse en fin de run ou dès sa rédaction, à la deuxième personne du singulier.
+- `--speak` : demande reformulée au démarrage par le modèle le plus rapide du catalogue (salutation par le prénom au premier échange du jour), pistes d'incident reformulées, résumé de la réponse en fin de run ou dès sa rédaction, à la deuxième personne du singulier.
 - Résumé oral rédigé par le modèle en tête de sa réponse (bloc `<oral>`), retiré du rapport, enregistré dans `oral.txt` du tour ; à défaut, premier paragraphe du rapport.
 - Phrases dites l'une après l'autre ; pistes non encore dites abandonnées à l'arrivée du résumé ; `s` coupe la voix dans `--chat`.
 - Serveur de voix choisi selon la langue du rapport (`languages.<langue>`, sinon `tts`) ; Pocket TTS ou API `/v1/audio/speech`, démarré par `voice.tts.command` (`${CLOTR_CONFIG_DIR}` : répertoire de la configuration) quand son adresse ne répond pas, relancé s'il s'arrête, arrêté en fin de run ; audio lu en flux par `aplay` ou `paplay`, sur fichier par `pw-play`, `afplay` (macOS) ou PowerShell (Windows), ou par `voice.output`.
@@ -230,7 +230,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 - `dns_resolve` depuis le poste.
 - Export `.docx`/`.pdf` par template `kind: document` et LibreOffice.
 - Types de plateforme confidentiels (`compliance`).
-- Interface en français ou en anglais (`internal/i18n`).
+- Interface en français ou en anglais, ou dans la langue de la demande (`internal/i18n`).
 - Rapport mis en forme dans le terminal (glamour).
 
 ## Limites

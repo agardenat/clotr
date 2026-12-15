@@ -135,3 +135,23 @@ roles:
 		t.Error("override non souverain accepté sous require")
 	}
 }
+
+func TestLight(t *testing.T) {
+	cfg, cat := setup(t)
+	r, err := New(cfg, cat, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Light("collector")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(refs(got)[:2]) != "[p1/notools p1/small]" && fmt.Sprint(refs(got)[:2]) != "[p1/small p1/notools]" || got[len(got)-1].Tier != "deep" {
+		t.Fatalf("modèles rapides d'abord, outils non exigés : %v", refs(got))
+	}
+	cat.Models[0].Sovereign = true
+	strict, _ := New(cfg, cat, nil, "require")
+	if got, _ := strict.Light("collector"); fmt.Sprint(refs(got)) != "[p1/small]" {
+		t.Fatalf("politique souveraine : %v", refs(got))
+	}
+}

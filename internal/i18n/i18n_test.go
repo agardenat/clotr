@@ -212,3 +212,31 @@ func TestGuessAndReportFrom(t *testing.T) {
 		t.Fatal("langue imposée ignorée")
 	}
 }
+
+func TestUIAuto(t *testing.T) {
+	defer func() { ui, report, uiSet, uiAuto, uiHint = "en", "en", false, false, "" }()
+	t.Setenv("LC_ALL", "")
+	t.Setenv("LC_MESSAGES", "")
+	t.Setenv("LANG", "fr_FR.UTF-8")
+	DefaultUI("auto")
+	if UI() != "fr" {
+		t.Fatal("avant la demande : langue du système")
+	}
+	UIFrom("is the production cluster healthy?")
+	if UI() != "en" {
+		t.Fatal("demande en anglais : interface en anglais")
+	}
+	DefaultUI("auto")
+	if UI() != "en" {
+		t.Fatal("le chargement de la configuration garde la langue de la demande")
+	}
+	UIFrom("12345")
+	if UI() != "en" {
+		t.Fatal("langue indécidable : inchangée")
+	}
+	SetUI("fr")
+	UIFrom("is the cluster healthy?")
+	if UI() != "fr" {
+		t.Fatal("--ui-lang fr fige l'interface")
+	}
+}

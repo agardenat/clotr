@@ -175,6 +175,6 @@ var cliMsgs = map[string]msg{
 	"cli.flag.no_descriptions":       {"disable completion descriptions", "désactiver les descriptions des complétions"},
 	"cli.flag.help":                  {"help for %s", "aide de %s"},
 	"cli.flag.no_startup":            {"do not run the startup templates (also CLOTR_NO_STARTUP=1)", "ne pas exécuter les templates de démarrage (aussi CLOTR_NO_STARTUP=1)"},
-	"cli.flag.ui_lang":               {"interface language: en|fr (default: ui_language of the configuration, otherwise en)", "langue de l'interface : en|fr (défaut : ui_language de la configuration, sinon en)"},
-	"cli.err.ui_lang":                {"--ui-lang %q is invalid (en|fr)", "--ui-lang %q invalide (en|fr)"},
+	"cli.flag.ui_lang":               {"interface language: en|fr|auto (auto: language of the request, otherwise of the system; default: ui_language of the configuration, otherwise en)", "langue de l'interface : en|fr|auto (auto : langue de la demande, sinon du système ; défaut : ui_language de la configuration, sinon en)"},
+	"cli.err.ui_lang":                {"--ui-lang %q is invalid (en|fr|auto)", "--ui-lang %q invalide (en|fr|auto)"},
 }

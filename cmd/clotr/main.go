@@ -1911,6 +1911,7 @@ func cmdPlan(ctx context.Context, o *options, args []string, w io.Writer) error 
 	if err != nil {
 		return err
 	}
+	i18n.UIFrom(request)
 	cfg, err := loadConfig(o)
 	if err != nil {
 		return err
@@ -2298,6 +2299,7 @@ func cmdRun(ctx context.Context, o *options, args []string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	i18n.UIFrom(request)
 	o.request = request
 	if o.cveFlag != "" && src == nil {
 		if o.cveIDs = cve.Subjects(o.cveFlag, request); len(o.cveIDs) == 0 {
@@ -2570,6 +2572,7 @@ func cmdChat(ctx context.Context, o *options, args []string) error {
 		return i18n.E("cli.err.chat_tty")
 	}
 	initial := strings.TrimSpace(strings.Join(args, " "))
+	i18n.UIFrom(initial)
 	sess, rt, err := openRun(ctx, o, initial)
 	if err != nil {
 		return err
@@ -2593,6 +2596,7 @@ func cmdChat(ctx context.Context, o *options, args []string) error {
 		Initial:  initial,
 		OnStart:  func(suspend func() func()) { creds.Suspend = suspend },
 		Turn: func(ctx context.Context, request string, events progress.Sink, answer func(string)) progress.TurnResult {
+			i18n.UIFrom(request)
 			if sp != nil {
 				sp.begin()
 				events = rt.startSpeech(ctx, sp, request, events)
