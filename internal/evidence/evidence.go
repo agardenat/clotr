@@ -27,7 +27,8 @@ type Item struct {
 }
 
 type Store struct {
-	dir    string
+	MaxChars int
+	dir      string
 	prefix string
 	mu     sync.Mutex
 	n      int

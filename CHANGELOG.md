@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.114.6] - 2026-12-15
+- Correction : `evidence_read` s'arrête à `tool_output_max_chars` et indique l'offset de la suite ; avec `pattern` ou `exclude`, `offset` s'applique aussi.
+- Correction : arrêt par non-progression, seules les lignes de preuve réellement renvoyées comptent comme lues (une lecture page par page d'une longue sortie arrêtait la tâche).
+
 ## [0.114.5] - 2026-12-15
 - Correction : `--cve`, fiche transmise aux tâches avec les paquets corrigés par distribution (version-release, correctif rétroporté).
 - Correction : `cve_report` refuse une première fois un hôte `vulnerable` dont le paquet de distribution cité est au moins à la version corrigée de sa distribution (comparaison rpm et dpkg).

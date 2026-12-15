@@ -108,7 +108,7 @@ func (t searchTool) Call(_ context.Context, raw json.RawMessage) (string, error)
 func (readTool) Name() string { return ToolName }
 
 func (readTool) Description() string {
-	return "Relit la sortie complète d'un appel d'outil déjà archivée sous son identifiant de preuve (ex: E012), sans refaire l'appel. Utile quand une sortie a été raccourcie dans l'historique. pattern garde les lignes correspondantes et exclude retire celles qui correspondent (expressions régulières RE2, combinables), sinon offset/lines choisissent une plage."
+	return "Relit la sortie complète d'un appel d'outil déjà archivée sous son identifiant de preuve (ex: E012), sans refaire l'appel. Utile quand une sortie a été raccourcie dans l'historique. pattern garde les lignes correspondantes et exclude retire celles qui correspondent (expressions régulières RE2, combinables), à partir de offset ; sans filtre, offset/lines choisissent une plage. La sortie s'arrête à la limite de sortie des outils : l'en-tête donne alors l'offset de la suite."
 }
 
 func (readTool) Schema() json.RawMessage {
@@ -141,42 +141,82 @@ func (t readTool) Call(_ context.Context, raw json.RawMessage) (string, error) {
 	if _, rest, found := strings.Cut(body, "\n---\n"); found {
 		body = rest
 	}
+	w, err := t.s.window(body, a.Pattern, a.Exclude, a.Offset, a.Lines)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s (%s) : %s\n%s", id, it.Tool, w.head, w.text), nil
+}
+
+type readWindow struct {
+	text        string
+	head        string
+	first, last int
+	beyond      bool
+}
+
+func (s *Store) window(body, pattern, exclude string, offset, lines int) (readWindow, error) {
 	all := strings.Split(body, "\n")
-	limit := a.Lines
+	limit := lines
 	if limit <= 0 {
 		limit = 200
 	}
-	var b strings.Builder
-	if a.Pattern != "" || a.Exclude != "" {
-		keep, err := compileFilter("pattern", a.Pattern)
-		if err != nil {
-			return "", err
-		}
-		drop, err := compileFilter("exclude", a.Exclude)
-		if err != nil {
-			return "", err
-		}
-		n := 0
-		for i, l := range all {
-			if (keep != nil && !keep.MatchString(l)) || (drop != nil && drop.MatchString(l)) {
-				continue
-			}
-			n++
-			if n <= limit {
-				fmt.Fprintf(&b, "%d: %s\n", i+1, l)
-			}
-		}
-		return fmt.Sprintf("%s (%s) : %d lignes sur %d correspondent\n%s", id, it.Tool, n, len(all), b.String()), nil
+	budget := s.MaxChars - 400
+	if s.MaxChars <= 0 {
+		budget = 0
 	}
-	from := max(a.Offset, 1)
+	keep, err := compileFilter("pattern", pattern)
+	if err != nil {
+		return readWindow{}, err
+	}
+	drop, err := compileFilter("exclude", exclude)
+	if err != nil {
+		return readWindow{}, err
+	}
+	filtered := keep != nil || drop != nil
+	from := max(offset, 1)
 	if from > len(all) {
-		return fmt.Sprintf("%s (%s) : %d lignes, offset %d hors limites", id, it.Tool, len(all), from), nil
+		return readWindow{head: fmt.Sprintf("%d lignes, offset %d hors limites", len(all), from), beyond: true}, nil
 	}
-	to := min(from-1+limit, len(all))
-	for i := from - 1; i < to; i++ {
-		fmt.Fprintf(&b, "%d: %s\n", i+1, all[i])
+	var b strings.Builder
+	n, shown, last, next := 0, 0, 0, 0
+	for i := from - 1; i < len(all); i++ {
+		l := all[i]
+		if filtered && ((keep != nil && !keep.MatchString(l)) || (drop != nil && drop.MatchString(l))) {
+			continue
+		}
+		n++
+		if next > 0 || shown >= limit {
+			if !filtered {
+				break
+			}
+			continue
+		}
+		line := fmt.Sprintf("%d: %s\n", i+1, l)
+		if budget > 0 && shown > 0 && b.Len()+len(line) > budget {
+			next = i + 1
+			if !filtered {
+				break
+			}
+			continue
+		}
+		b.WriteString(line)
+		shown++
+		last = i + 1
 	}
-	return fmt.Sprintf("%s (%s) : lignes %d à %d sur %d\n%s", id, it.Tool, from, to, len(all), b.String()), nil
+	w := readWindow{text: b.String(), first: from, last: last}
+	if filtered {
+		w.head = fmt.Sprintf("%d lignes sur %d correspondent à partir de la ligne %d", n, len(all), from)
+		if shown < n {
+			w.head += fmt.Sprintf(", %d affichées (jusqu'à la ligne %d)", shown, last)
+		}
+	} else {
+		w.head = fmt.Sprintf("lignes %d à %d sur %d", from, last, len(all))
+	}
+	if next > 0 {
+		w.head += fmt.Sprintf(" ; limite de sortie atteinte, suite : offset %d", next)
+	}
+	return w, nil
 }
 
 func (s *Store) Unread(read map[string]map[int]bool, raw string) bool {
@@ -205,14 +245,9 @@ func (s *Store) Unread(read map[string]map[int]bool, raw string) bool {
 	if _, rest, found := strings.Cut(body, "\n---\n"); found {
 		body = rest
 	}
-	total := strings.Count(body, "\n") + 1
-	limit := a.Lines
-	if limit <= 0 {
-		limit = 200
-	}
-	from := max(a.Offset, 1)
-	if a.Pattern != "" || a.Exclude != "" {
-		from = 1
+	w, err := s.window(body, a.Pattern, a.Exclude, a.Offset, a.Lines)
+	if err != nil || w.beyond {
+		return false
 	}
 	key := id + "\x00" + a.Pattern + "\x00" + a.Exclude
 	seen := read[key]
@@ -220,8 +255,15 @@ func (s *Store) Unread(read map[string]map[int]bool, raw string) bool {
 		seen = map[int]bool{}
 		read[key] = seen
 	}
+	if w.last == 0 {
+		if seen[-w.first] {
+			return false
+		}
+		seen[-w.first] = true
+		return true
+	}
 	fresh := false
-	for i := from; i < from+limit && i <= total; i++ {
+	for i := w.first; i <= w.last; i++ {
 		if !seen[i] {
 			seen[i], fresh = true, true
 		}

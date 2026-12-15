@@ -84,6 +84,7 @@ func cmdCVE(ctx context.Context, o *options, args []string, w io.Writer) error {
 	}
 	rt.registry = tools.NewRegistry(cfg.Limits.ToolOutputMaxChars)
 	rt.evidence = evidence.Open("", 1)
+	rt.evidence.MaxChars = cfg.Limits.ToolOutputMaxChars
 	rt.memory = memory.NewStore()
 	rt.registry.Add(rt.memory.Tools()...)
 	rt.registry.Add(rt.evidence.Tool(), rt.evidence.SearchTool())

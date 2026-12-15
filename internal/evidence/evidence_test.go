@@ -166,7 +166,10 @@ func TestUnread(t *testing.T) {
 		{`{"id":"` + id + `","offset":150,"lines":50}`, false},
 		{`{"id":"` + id + `","offset":150,"lines":60}`, true},
 		{`{"id":"` + id + `","pattern":"lig"}`, true},
+		{`{"id":"` + id + `","pattern":"lig","offset":99}`, true},
 		{`{"id":"` + id + `","pattern":"lig","offset":99}`, false},
+		{`{"id":"` + id + `","pattern":"absent"}`, true},
+		{`{"id":"` + id + `","pattern":"absent"}`, false},
 		{`{"id":"` + short + `"}`, true},
 		{`{"id":"` + short + `","offset":2}`, false},
 		{`{"id":"` + short + `","offset":50}`, false},
@@ -177,6 +180,34 @@ func TestUnread(t *testing.T) {
 		if got := s.Unread(read, c.args); got != c.want {
 			t.Errorf("%d %s: %v", i, c.args, got)
 		}
+	}
+}
+
+func TestReadBoundedByOutputLimit(t *testing.T) {
+	s := Open(t.TempDir(), 1)
+	s.MaxChars = 2000
+	id := s.Add("t", "tool", "{}", strings.TrimSuffix(strings.Repeat(strings.Repeat("x", 90)+"\n", 300), "\n"), nil)
+	out, err := s.Tool().Call(context.Background(), json.RawMessage(`{"id":"`+id+`","offset":84,"lines":300}`))
+	if err != nil || len(out) > s.MaxChars || !strings.Contains(out, "suite : offset 100") {
+		t.Fatalf("sortie non bornée (%d octets) : %.200s %v", len(out), out, err)
+	}
+	read := map[string]map[int]bool{}
+	for i, c := range []struct {
+		args string
+		want bool
+	}{
+		{`{"id":"` + id + `","offset":84,"lines":300}`, true},
+		{`{"id":"` + id + `","offset":100,"lines":300}`, true},
+		{`{"id":"` + id + `","offset":116,"lines":300}`, true},
+		{`{"id":"` + id + `","offset":100,"lines":10}`, false},
+	} {
+		if got := s.Unread(read, c.args); got != c.want {
+			t.Errorf("%d %s: %v", i, c.args, got)
+		}
+	}
+	out, _ = s.Tool().Call(context.Background(), json.RawMessage(`{"id":"`+id+`","pattern":"x","offset":290}`))
+	if !strings.Contains(out, "11 lignes sur 300 correspondent à partir de la ligne 290") {
+		t.Fatalf("filtre avec offset : %.200s", out)
 	}
 }
 

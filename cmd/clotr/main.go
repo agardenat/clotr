@@ -999,6 +999,7 @@ func setup(ctx context.Context, o *options, withAudit bool) (*app, error) {
 		rt.registry.Add(dns.New())
 	}
 	if rt.evidence != nil {
+		rt.evidence.MaxChars = cfg.Limits.ToolOutputMaxChars
 		rt.registry.Add(rt.evidence.Tool(), rt.evidence.SearchTool())
 		if o.incident {
 			rt.leads = lead.New(rt.memory, rt.evidence, rt.audit)
