@@ -97,6 +97,7 @@ type options struct {
 	maxSteps     int
 	direct       string
 	chat         bool
+	speak        bool
 	withEvidence bool
 	raw          bool
 	incident     bool
@@ -324,6 +325,13 @@ func newRoot() *cobra.Command {
 	} else {
 		_ = run.Flags().MarkHidden("suivi")
 	}
+	run.Flags().BoolVar(&o.speak, "speak", false, i18n.T("cli.flag.speak"))
+	run.Flags().BoolVar(&o.speak, "parle", false, i18n.T("cli.flag.speak"))
+	if i18n.UI() == "fr" {
+		_ = run.Flags().MarkHidden("speak")
+	} else {
+		_ = run.Flags().MarkHidden("parle")
+	}
 	run.Flags().DurationVar(&o.watchFor, "watch-for", 0, i18n.T("cli.flag.watch_for"))
 	run.Flags().DurationVar(&o.watchEvery, "watch-every", 0, i18n.T("cli.flag.watch_every"))
 	run.Flags().StringVar(&o.ticketFlag, "ticket", "", i18n.T("cli.flag.ticket"))
@@ -434,7 +442,7 @@ func newRoot() *cobra.Command {
 		},
 	}
 
-	root.AddCommand(models, plan, run, sessionsCmd, sessionCmd, exportCmd, toolsCmd, templatesCmd, syncCmd, secretsCmd(o), cveCmd(o), clientsCmd(o), ver)
+	root.AddCommand(models, plan, run, sessionsCmd, sessionCmd, exportCmd, toolsCmd, templatesCmd, syncCmd, secretsCmd(o), cveCmd(o), clientsCmd(o), voiceCmd(o), ver)
 	localizeCobra(root)
 	return root
 }
@@ -2078,6 +2086,7 @@ func (rt *app) runTurn(ctx context.Context, o *options, sess *session.Session, r
 	orch.History, orch.Turn = history, n
 	orch.AfterTask = rt.budgetRefresher(events)
 	orch.OnAnswer = answer
+	orch.Oral = o.speak
 	if rt.resume != nil {
 		rt.resume.Call = func(ctx context.Context, it pending.Item) (string, error) { return rt.callPending(ctx, reg, it) }
 		orch.Resume = rt.resume
@@ -2107,6 +2116,7 @@ func (rt *app) runTurn(ctx context.Context, o *options, sess *session.Session, r
 	if report != nil && report.Markdown != "" && len(queued) > 0 {
 		report.Markdown = withPendingSection(report.Markdown, queued, o.sessName(sess.Name))
 	}
+	writeOral(turnDir, report)
 	cleaned := rt.cleanup(ctx)
 	used := rt.usedModels(report)
 	costs := rt.budget.Summary()
@@ -2307,10 +2317,28 @@ func cmdRun(ctx context.Context, o *options, args []string, w io.Writer) error {
 			return err
 		}
 	}
+	var sp *speech
+	var answer func(string)
+	if o.speak {
+		i18n.ReportFrom(o.lang, request)
+		if sp, err = newSpeech(ctx, rt.cfg, sess.Confidential, warnLine); err != nil {
+			return err
+		}
+		defer sp.close()
+		answer = sp.live()
+	}
 	events := newProgress(o, rt.cfg.Limits.MaxSteps, sess.Name)
 	defer events.Close()
-	res := rt.runTurn(ctx, o, sess, request, events, nil)
+	var sink progress.Sink = events
+	if sp != nil {
+		sink = rt.startSpeech(ctx, sp, request, events)
+	}
+	res := rt.runTurn(ctx, o, sess, request, sink, answer)
 	events.Close()
+	if sp != nil {
+		sp.finish(ctx, res.report)
+		defer sp.wait()
+	}
 	if src != nil {
 		if err := src.save(rt.resume.Items, res.n); err != nil {
 			fmt.Fprintln(os.Stderr, i18n.T("cli.warning"), err)
@@ -2544,13 +2572,38 @@ func cmdChat(ctx context.Context, o *options, args []string) error {
 		return err
 	}
 	defer rt.close()
+	var sp *speech
+	if o.speak {
+		if sp, err = newSpeech(ctx, rt.cfg, sess.Confidential, warnLine); err != nil {
+			return err
+		}
+		defer sp.close()
+	}
+	var hush func()
+	if sp != nil {
+		hush = sp.hush
+	}
 	err = progress.RunChat(ctx, os.Stderr, progress.ChatOptions{
+		Hush:     hush,
 		Title:    sess.Name,
 		MaxSteps: rt.cfg.Limits.MaxSteps,
 		Initial:  initial,
 		OnStart:  func(suspend func() func()) { creds.Suspend = suspend },
 		Turn: func(ctx context.Context, request string, events progress.Sink, answer func(string)) progress.TurnResult {
+			if sp != nil {
+				sp.begin()
+				events = rt.startSpeech(ctx, sp, request, events)
+				live := sp.live()
+				shown := answer
+				answer = func(text string) {
+					live(text)
+					shown(report.HideOral(text))
+				}
+			}
 			res := rt.runTurn(ctx, o, sess, request, events, answer)
+			if sp != nil {
+				sp.finish(ctx, res.report)
+			}
 			out := progress.TurnResult{Info: res.info, Err: res.err}
 			if res.report != nil && res.report.Markdown != "" {
 				out.Markdown = res.report.Markdown

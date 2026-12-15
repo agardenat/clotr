@@ -35,6 +35,7 @@ type ChatOptions struct {
 	Initial  string
 	Turn     func(ctx context.Context, request string, events Sink, answer func(text string)) TurnResult
 	OnStart  func(suspend func() (resume func()))
+	Hush     func()
 }
 
 type chatMode int
@@ -317,6 +318,10 @@ func (c *chat) key(m tea.KeyPressMsg) tea.Cmd {
 			c.status = i18n.T("chat.interrupting")
 			return nil
 		}
+		if k == "s" && c.opts.Hush != nil {
+			go c.opts.Hush()
+			return nil
+		}
 		c.scroll(k)
 		return nil
 	}
@@ -324,9 +329,17 @@ func (c *chat) key(m tea.KeyPressMsg) tea.Cmd {
 	case "q", "esc", "ctrl+c":
 		return tea.Quit
 	case "r":
+		if c.opts.Hush != nil {
+			go c.opts.Hush()
+		}
 		c.mode, c.status = modeInput, ""
 		c.layout()
 		return c.input.Focus()
+	case "s":
+		if c.opts.Hush != nil {
+			go c.opts.Hush()
+			return nil
+		}
 	case "c":
 		e := c.last()
 		if e == nil || e.result == nil || e.result.Markdown == "" {
@@ -451,6 +464,9 @@ func (c *chat) footer() string {
 		help = i18n.T("chat.help.running")
 	default:
 		help = i18n.T("chat.help.idle")
+	}
+	if c.opts.Hush != nil {
+		help = i18n.T("chat.help.hush") + " · " + help
 	}
 	line := stFaint.Render(help)
 	if c.status != "" {

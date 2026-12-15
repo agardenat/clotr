@@ -68,6 +68,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 - `vault` : adresse, connexion OIDC, cache d'identifiants.
 - `secrets` : sources de secrets globales, instances de templates `kind: secrets` chargées à chaque démarrage.
 - `mcp` : serveurs MCP (stdio, HTTP, SSE, OAuth, passerelle `servers`).
+- `voice` : serveur de voix (`tts` : `api`, `url`, `command`, `voice`, `model`, `ready_timeout`), lecteur audio (`output`), prononciation (`pronounce`), serveur et prononciation par langue (`languages.<fr|en>`), prénom dit dans la salutation (`name`, sinon premier mot du nom complet du compte).
 - `web_search`, `report_export`, `diagram`, `report_models`, `tickets`, `cve`, `compliance`, `startup`, `min_version`.
 
 ## Commandes
@@ -89,6 +90,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 | `clotr sync` | exécution des templates de démarrage |
 | `clotr secrets test <ref>` | lecture d'une référence de secret, longueur et compte déduit, jamais la valeur |
 | `clotr clients [--json]` | clients de la configuration avec leurs projets et libellés |
+| `clotr voice check [texte]` | démarrage du serveur de voix si besoin, phrase dite, délai avant le premier son |
 | `clotr secrets check [cible…]` | résolution sans saisie des identifiants de Vault, des sources, tunnels et instances des cibles, code retour 1 si une saisie serait nécessaire |
 
 ## Options de `run`
@@ -108,6 +110,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 | `--export docx\|pdf`, `--export-template` | export du rapport |
 | `--direct[=<rôle>]` | réponse par un seul agent |
 | `--chat` | conversation plein écran |
+| `--speak` (`--parle`) | annonce de la demande, pistes d'incident et résumé de la réponse dits à voix haute |
 | `--incident`, `--panic` | investigation d'incident, journal en direct |
 | `--change` (`--demande`) | demande de changement |
 | `--upgrade` (`--modop`) | mode opératoire de mise à jour |
@@ -161,6 +164,15 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 - Conversation : écran plein terminal, un tour par échange.
 - Tickets : ticket de la demande, tickets liés, commentaire interne.
 
+### Voix
+
+- `--speak` : demande reformulée au démarrage (salutation par le prénom au premier échange du jour), pistes d'incident reformulées, résumé de la réponse en fin de run ou dès sa rédaction, à la deuxième personne du singulier.
+- Résumé oral rédigé par le modèle en tête de sa réponse (bloc `<oral>`), retiré du rapport, enregistré dans `oral.txt` du tour ; à défaut, premier paragraphe du rapport.
+- Phrases dites l'une après l'autre ; pistes non encore dites abandonnées à l'arrivée du résumé ; `s` coupe la voix dans `--chat`.
+- Serveur de voix choisi selon la langue du rapport (`languages.<langue>`, sinon `tts`) ; Pocket TTS ou API `/v1/audio/speech`, démarré par `voice.tts.command` quand son adresse ne répond pas, relancé s'il s'arrête, arrêté en fin de run ; audio lu en flux par `aplay`, `paplay` ou `pw-play`, ou par `voice.output`.
+- Texte dit sans Markdown, preuves, liens ni listes ; nombres, heures et pourcentages écrits en toutes lettres en français ; prononciation par `voice.pronounce` (`clotr` → « Clotair » par défaut).
+- Session confidentielle : serveur de voix sur le poste exigé.
+
 ### Templates
 
 - Cible décrite en YAML et Starlark, chargée depuis `templates.dir`.
@@ -196,7 +208,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 - Templates, modules Starlark, ressources de document, tests de template et configuration partagée lus seulement s'ils sont identiques au HEAD de leur clone, commit signé par une clé de `allowed_signers` ; sinon arrêt.
 - Signature et objets git vérifiés par clotr, sans `git verify-commit` ni configuration git de l'utilisateur.
 - Exécutable clotr et répertoires parents à root exigés sous Linux ; sous macOS (Homebrew), avertissement, templates et configuration contrôlés, exécutable non contrôlé.
-- Surcharge `local/` limitée à `language`, `ui_language`, `params`, `secrets`, `instances` (`name`, `template`, `enabled`, `params`, `describes`, `platforms`, `shell.auth` : `user`, `user_env`, `user_vault`, `password_env`, `password_vault`), `mcp` (`name`, `enabled`, `servers` : `alias`, `name`, `enabled`, `auth`), `providers` (`name`, `max_requests_per_minute`, sans `!remove`) ; client : `label`, `aliases`, `context`, `vars`, `params`, `cve_sources`, `instances`, `projects`.
+- Surcharge `local/` limitée à `language`, `ui_language`, `params`, `secrets`, `instances` (`name`, `template`, `enabled`, `params`, `describes`, `platforms`, `shell.auth` : `user`, `user_env`, `user_vault`, `password_env`, `password_vault`), `mcp` (`name`, `enabled`, `servers` : `alias`, `name`, `enabled`, `auth`), `providers` (`name`, `max_requests_per_minute`, sans `!remove`), `voice` (`pronounce`, `languages.<langue>.pronounce`, `name`) ; client : `label`, `aliases`, `context`, `vars`, `params`, `cve_sources`, `instances`, `projects`.
 - `clotr templates test --dir` exempté (réseau, Vault, environnement et fichiers simulés).
 
 ### Secrets et authentification

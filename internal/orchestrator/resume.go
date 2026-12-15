@@ -87,7 +87,7 @@ func (o *Orchestrator) runResume(ctx context.Context, request string) (*Report, 
 		return &Report{Plan: plan, Results: results}, ctx.Err()
 	}
 	md, model, err := o.Synthesize(ctx, request, results)
-	return &Report{Plan: plan, Results: results, Markdown: md, Model: model}, err
+	return &Report{Plan: plan, Results: results, Markdown: md, Model: model, Oral: o.oral}, err
 }
 
 func (o *Orchestrator) resumeStep(ctx context.Context) Result {

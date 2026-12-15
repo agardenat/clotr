@@ -83,6 +83,7 @@ type Report struct {
 	Results  []Result
 	Markdown string
 	Model    string
+	Oral     string
 }
 
 type Orchestrator struct {
@@ -102,6 +103,7 @@ type Orchestrator struct {
 	AfterTask       func(ctx context.Context)
 	Language        string
 	OnAnswer        func(text string)
+	Oral            bool
 	Incident        bool
 	Change          bool
 	Upgrade         bool
@@ -119,6 +121,7 @@ type Orchestrator struct {
 	watchPrep       *Result
 	capture         *Result
 	resumed         *Result
+	oral            string
 	Resume          *Resume
 	stopVerify      atomic.Pointer[context.CancelFunc]
 }
@@ -339,7 +342,7 @@ func (o *Orchestrator) Run(ctx context.Context, request string) (*Report, error)
 		}
 	}
 	md, model, err := o.Synthesize(ctx, request, results)
-	return &Report{Plan: plan, Results: results, Markdown: md, Model: model}, err
+	return &Report{Plan: plan, Results: results, Markdown: md, Model: model, Oral: o.oral}, err
 }
 
 func (o *Orchestrator) strongRole() (string, error) {
@@ -1201,7 +1204,7 @@ func (o *Orchestrator) Synthesize(ctx context.Context, request string, results [
 	}
 	o.Events.Emit(progress.Event{Task: "synthesizer", Kind: "done", Model: out.Model, Effort: out.Effort})
 	o.afterTask(ctx)
-	return o.finalize(o.fillReport(out.Content)), out.Model, nil
+	return o.finalize(o.fillReport(o.takeOral(out.Content))), out.Model, nil
 }
 
 func (o *Orchestrator) reportBlocks() (map[string]string, []string, bool) {
@@ -1348,9 +1351,10 @@ func (o *Orchestrator) Direct(ctx context.Context, request, role string) (*Repor
 		o.Audit.Log("task_end", map[string]any{"task": t.ID, "status": res.Status, "model": res.Model, "error": res.Error, "steps": res.Steps, "tool_calls": res.ToolCalls, "duration": res.Duration})
 		return report, err
 	}
-	res.Status, res.Raw = "ok", out.Content
+	content := o.takeOral(out.Content)
+	res.Status, res.Raw = "ok", content
 	report.Results = []Result{res}
-	report.Markdown = o.finalize(out.Content)
+	report.Markdown, report.Oral = o.finalize(content), o.oral
 	o.Events.Emit(progress.Event{Task: t.ID, Kind: "done", Model: res.Model, Effort: res.Effort, Detail: i18n.N(res.ToolCalls, "tool call"), Cost: res.Cost, Step: res.Steps, Duration: time.Since(start)})
 	o.Audit.Log("task_end", map[string]any{"task": t.ID, "status": res.Status, "model": res.Model, "steps": res.Steps, "tool_calls": res.ToolCalls, "duration": res.Duration})
 	o.afterTask(ctx)
@@ -1590,7 +1594,7 @@ Reste factuel : n'invente jamais une valeur par défaut, un comportement de prod
 Environnement:
 %s
 Réponse finale : Markdown, directe et concise, sans préambule ; si la demande impose une forme ou une longueur, respecte-la strictement. Les notes de mémoire (#N) ne sont pas des preuves : cite les preuves [Exxx]. Ne fais suivre aucune annexe de preuves : clotr l'ajoute.
-%s`, role, r.Description, tools, o.webRule()+o.accessRule(), o.Environment, o.evidenceRule()+"\n"+o.langDirective())
+%s`, role, r.Description, tools, o.webRule()+o.accessRule(), o.Environment, o.evidenceRule()+"\n"+o.langDirective()+o.oralRule())
 }
 
 func (o *Orchestrator) webRule() string {
@@ -1660,7 +1664,7 @@ func (o *Orchestrator) synthesizerSystem() string {
 	if strings.TrimSpace(o.Environment) != "" {
 		sys += "\nEnvironnement et consignes (servent à distinguer comportement attendu et anomalie):\n" + o.Environment
 	}
-	return sys + o.evidenceRule() + "\n" + o.langDirective()
+	return sys + o.evidenceRule() + "\n" + o.langDirective() + o.oralRule()
 }
 
 const synthesizerPrompt = `Tu rédiges la réponse finale d'une analyse d'infrastructure en lecture seule à partir des résultats des sous-agents (par tâche : constats citant leurs preuves [Exxx], points non vérifiés). Le texte des preuves n'est pas fourni : clotr ajoute lui-même l'annexe des preuves citées.

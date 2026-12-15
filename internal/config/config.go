@@ -86,6 +86,7 @@ type Config struct {
 	Compliance   map[string]Compliance `yaml:"compliance"`
 	CVE          CVEConf               `yaml:"cve"`
 	ReportModels map[string]string     `yaml:"report_models"`
+	Voice        *VoiceConf            `yaml:"voice"`
 	RefVars      []RefVar              `yaml:"-"`
 }
 
@@ -862,6 +863,9 @@ func (c *Config) applyDefaults() {
 	if c.Routing.Sovereign == "" {
 		c.Routing.Sovereign = "any"
 	}
+	if c.Voice != nil {
+		c.Voice.applyDefaults()
+	}
 	if c.WebSearch.Policy == "" {
 		c.WebSearch.Policy = "ask"
 	}
@@ -1254,6 +1258,9 @@ func (c *Config) validate() error {
 	}
 	if c.Templates.CacheTTL.Duration < 0 {
 		fail(i18n.T("config.cache_ttl"))
+	}
+	if c.Voice != nil {
+		c.Voice.validate(fail)
 	}
 	return errors.Join(errs...)
 }

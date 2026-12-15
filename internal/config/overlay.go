@@ -48,7 +48,7 @@ func readOverlay(path string, target any) ([]byte, error) {
 }
 
 var (
-	overlayConfig   = []string{"language", "ui_language", "params", "instances", "mcp", "secrets", "providers"}
+	overlayConfig   = []string{"language", "ui_language", "params", "instances", "mcp", "secrets", "providers", "voice"}
 	overlayClient   = []string{"name", "label", "aliases", "context", "vars", "params", "cve_sources", "instances", "projects"}
 	overlayProject  = []string{"name", "label", "aliases", "context", "vars", "params", "instances"}
 	overlayInstance = []string{"name", "template", "enabled", "params", "describes", "shell", "platforms"}
@@ -58,6 +58,8 @@ var (
 	overlayMCP      = []string{"name", "enabled", "servers"}
 	overlayAlias    = []string{"alias", "name", "enabled", "auth"}
 	overlayProvider = []string{"name", "max_requests_per_minute"}
+	overlayVoice    = []string{"pronounce", "languages", "name"}
+	overlayVoiceLng = []string{"pronounce"}
 )
 
 func checkOverlay(path string, data []byte, target any) error {
@@ -87,6 +89,29 @@ func overlayKeys(path string, n *yaml.Node, at string, allowed []string) error {
 		}
 		if !slices.Contains(allowed, k) {
 			return integrity.Overlay(path, name)
+		}
+		if k == "voice" {
+			if isNull(v) {
+				continue
+			}
+			if err := overlayKeys(path, v, name, overlayVoice); err != nil {
+				return err
+			}
+			if v.Kind == yaml.AliasNode && v.Alias != nil {
+				v = v.Alias
+			}
+			if i := mapIndex(v, "languages"); i >= 0 && !isNull(v.Content[i+1]) {
+				langs := v.Content[i+1]
+				if langs.Kind != yaml.MappingNode {
+					return integrity.Overlay(path, name+".languages")
+				}
+				for j := 0; j+1 < len(langs.Content); j += 2 {
+					if err := overlayKeys(path, langs.Content[j+1], name+".languages."+langs.Content[j].Value, overlayVoiceLng); err != nil {
+						return err
+					}
+				}
+			}
+			continue
 		}
 		if k == "shell" {
 			if err := overlayShellAuth(path, v, name); err != nil {

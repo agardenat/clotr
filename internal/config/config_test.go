@@ -360,3 +360,45 @@ func TestInstancePlatforms(t *testing.T) {
 		t.Fatalf("plateforme inconnue acceptée : %v", err)
 	}
 }
+
+func TestVoiceConfig(t *testing.T) {
+	base := "providers:\n  - name: p\n    base_url: http://x/v1\n"
+	c, err := Parse([]byte(base + "voice:\n  tts:\n    url: http://127.0.0.1:8765/tts\n    command: [pocket-tts, serve]\n  pronounce: {k8s: kubernetes}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Voice.TTS.API != VoicePocket || !c.Voice.TTS.Local() || c.Voice.Pronounce["k8s"] != "kubernetes" {
+		t.Fatalf("%+v", c.Voice)
+	}
+	for _, bad := range []string{
+		"voice:\n  tts: {url: http://127.0.0.1/tts, api: other}\n",
+		"voice:\n  tts: {url: ws://127.0.0.1:1}\n",
+		"voice:\n  tts: {}\n",
+		"voice:\n  tts: {url: http://127.0.0.1/tts, ready_timeout: -1s}\n",
+		"voice:\n  tts: {url: http://127.0.0.1/tts, command: [\"\"]}\n",
+	} {
+		if _, err := Parse([]byte(base + bad)); err == nil || !strings.Contains(err.Error(), "voice.tts") {
+			t.Errorf("%q : %v", bad, err)
+		}
+	}
+	c, err = Parse([]byte(base + "voice:\n  tts: {url: http://127.0.0.1:8765/tts}\n  languages:\n    en:\n      tts: {url: https://speech.example.test/tts}\n      pronounce: {a: b}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if svc, pron := c.Voice.For("en"); svc.API != VoicePocket || pron["a"] != "b" || c.Voice.Local() {
+		t.Fatalf("voix anglaise : %+v %v", svc, pron)
+	}
+	if svc, _ := c.Voice.For("fr"); svc.URL != "http://127.0.0.1:8765/tts" {
+		t.Fatal("voix par défaut")
+	}
+	if _, err := Parse([]byte(base + "voice:\n  tts: {url: http://127.0.0.1/tts}\n  languages:\n    de:\n      tts: {url: http://127.0.0.1/de}\n")); err == nil || !strings.Contains(err.Error(), "voice.languages") {
+		t.Fatalf("langue inconnue : %v", err)
+	}
+	if _, err := Parse([]byte(base + "voice:\n  tts: {url: http://127.0.0.1/tts}\n  languages:\n    en:\n      tts: {}\n")); err == nil || !strings.Contains(err.Error(), "voice.languages.en.tts.url") {
+		t.Fatalf("voix anglaise sans adresse : %v", err)
+	}
+	remote := VoiceService{URL: "https://speech.example.test/tts"}
+	if remote.Local() {
+		t.Fatal("serveur distant")
+	}
+}

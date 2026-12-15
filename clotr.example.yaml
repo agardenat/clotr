@@ -67,6 +67,15 @@ report_export:
 #     template: my-secret-store
 #     params: {url: "https://secrets.example", user: svc, password_vault: "kv/svc#password"}
 
+# Réponses dites à voix haute par run --speak : serveur de voix local démarré par clotr si besoin
+# (pocket-tts : uv tool install pocket-tts --index https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match).
+# voice:
+#   tts:
+#     api: pocket-tts
+#     url: http://127.0.0.1:8765/tts
+#     command: [pocket-tts, serve, --host, 127.0.0.1, --port, "8765", --language, french, --quantize, --default-voice, ~/.config/clotr/voices/voix.safetensors]
+#   pronounce: {k8s: kubernetes}
+
 # Modèle de rapport par mode (default, cve, incident, change), à la place du modèle embarqué.
 # report_models:
 #   cve: ~/.config/clotr/report-cve.md
