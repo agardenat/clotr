@@ -139,6 +139,7 @@ type Store struct {
 	news       []news
 	seen       map[string]int
 	mark       map[string]int
+	backport   map[string]bool
 }
 
 const (
@@ -490,6 +491,7 @@ func (a *Advisory) line() string {
 	if a.Kind == KindCompr {
 		s = fmt.Sprintf("%s (compromission) : %s ; versions malveillantes : %s ; versions saines : %s ; détection : %s", a.CVE, a.Product, a.Affected, a.Fixed, a.Detection)
 	}
+	s += distroFixLine(a.Facts)
 	if a.Summary != "" {
 		s += " ; faille : " + a.Summary
 	}
@@ -574,7 +576,7 @@ type reportTool struct{ s *Store }
 func (reportTool) Name() string { return ReportTool }
 
 func (reportTool) Description() string {
-	return "Signale dès qu'il est établi le statut d'un actif (pour vulnerable ou compromised : après la mesure des prérequis d'exploitation) pour un sujet de la demande (CVE, GHSA ou compromission, identifiant exact de la fiche), appuyé par au moins une preuve [Exxx], celle du test qui détermine le statut : l'utilisateur le voit aussitôt et les autres tâches le reçoivent. status : compromised si une preuve montre un indicateur ou une trace d'exploitation de la fiche (fichier, empreinte, motif de journal, connexion, processus, persistance) ; vulnerable si une preuve montre une version touchée ou malveillante (selon la fiche) sans indicateur confirmé ; clean seulement si une preuve couvre la CVE pour cet actif (composant absent de l'inventaire des paquets ou de l'image, version corrigée) ; unknown sinon (binaire introuvable dans le PATH, image non inspectée, version illisible, accès refusé), avec ce qui manque dans detail. asset : chemin stable instance/cible/namespace/objet[/conteneur] ou instance/hôte, toujours le même pour un même actif. asset_type (obligatoire) : host (VM, serveur, nœud), workload (pod, conteneur, déploiement), image, service (point d'accès managé, URL). os : la distribution lue dans /etc/os-release, au format « ID VERSION_ID VERSION_CODENAME » (ex. « ubuntu 22.04 jammy », « rhel 9.4 »), quand elle est connue : clotr y associe la version corrigée de la fiche. Pour vulnerable ou compromised : exposure (" + exposureRule + ") et conditions (ce qui a été mesuré, ex. « port 22 publié par le load balancer public », « module non chargé »), avec leur preuve. Pour vulnerable, quand la fiche publie des indicateurs : traces (" + tracesRule + "), traces_detail (indicateurs et journaux examinés, période qu'ils couvrent, ce qui manque pour trancher, ou ce qui empêche la recherche) et traces_evidence (sorties de la recherche) ; un workload qui prend le statut de ses hôtes en est dispensé. " + excerptRule + ". Si la fiche indique un composant de l'hôte : asset_type host ou workload ; un workload prend le statut de ses hôtes, cités dans runs_on et signalés avant lui, même si son image ne contient pas le composant. Re-signaler un actif remplace son statut (ex. unknown puis clean après inspection de l'image). Un signalement par actif et par CVE, puis poursuis."
+	return "Signale dès qu'il est établi le statut d'un actif (pour vulnerable ou compromised : après la mesure des prérequis d'exploitation) pour un sujet de la demande (CVE, GHSA ou compromission, identifiant exact de la fiche), appuyé par au moins une preuve [Exxx], celle du test qui détermine le statut : l'utilisateur le voit aussitôt et les autres tâches le reçoivent. status : compromised si une preuve montre un indicateur ou une trace d'exploitation de la fiche (fichier, empreinte, motif de journal, connexion, processus, persistance) ; vulnerable si une preuve montre une version touchée ou malveillante (selon la fiche) sans indicateur confirmé ; clean seulement si une preuve couvre la CVE pour cet actif (composant absent de l'inventaire des paquets ou de l'image, version corrigée, celle de sa distribution pour un paquet de distribution) ; unknown sinon (binaire introuvable dans le PATH, image non inspectée, version illisible, accès refusé), avec ce qui manque dans detail. asset : chemin stable instance/cible/namespace/objet[/conteneur] ou instance/hôte, toujours le même pour un même actif. asset_type (obligatoire) : host (VM, serveur, nœud), workload (pod, conteneur, déploiement), image, service (point d'accès managé, URL). os : la distribution lue dans /etc/os-release, au format « ID VERSION_ID VERSION_CODENAME » (ex. « ubuntu 22.04 jammy », « rhel 9.4 »), quand elle est connue : clotr y associe la version corrigée de la fiche. Pour vulnerable ou compromised : exposure (" + exposureRule + ") et conditions (ce qui a été mesuré, ex. « port 22 publié par le load balancer public », « module non chargé »), avec leur preuve. Pour vulnerable, quand la fiche publie des indicateurs : traces (" + tracesRule + "), traces_detail (indicateurs et journaux examinés, période qu'ils couvrent, ce qui manque pour trancher, ou ce qui empêche la recherche) et traces_evidence (sorties de la recherche) ; un workload qui prend le statut de ses hôtes en est dispensé. " + excerptRule + ". Si la fiche indique un composant de l'hôte : asset_type host ou workload ; un workload prend le statut de ses hôtes, cités dans runs_on et signalés avant lui, même si son image ne contient pas le composant. Re-signaler un actif remplace son statut (ex. unknown puis clean après inspection de l'image). Un signalement par actif et par CVE, puis poursuis."
 }
 
 func (reportTool) Schema() json.RawMessage {
@@ -636,6 +638,11 @@ func (t reportTool) Call(ctx context.Context, raw json.RawMessage) (string, erro
 		return "", err
 	}
 	c := tools.CallerFrom(ctx)
+	if a.Status == Vulnerable && a.Type == AssetHost {
+		if msg := t.s.backportCheck(c.Task, id, asset, oneLine(a.OS), detail); msg != "" {
+			return "", errors.New(msg)
+		}
+	}
 	f := &Finding{CVE: id, Asset: asset, Type: a.Type, Status: a.Status, Detail: detail, OS: oneLine(a.OS), Exposure: exposure, Conditions: conditions, Evidence: ids, Task: c.Task}
 	t.s.mu.Lock()
 	if f.RunsOn, err = t.s.checkHost(id, a.Status, a.Type, a.RunsOn); err != nil {
@@ -668,6 +675,29 @@ func (t reportTool) Call(ctx context.Context, raw json.RawMessage) (string, erro
 	t.s.audit.Log("cve_report", map[string]any{"task": c.Task, "model": c.Model, "finding": f})
 	t.s.Events.Emit(progress.Event{Task: c.Task, Kind: "cve", Model: c.Model, Effort: c.Effort, Detail: f.display(), Status: f.Status})
 	return "statut signalé : affiché à l'utilisateur et transmis aux autres tâches ; poursuis avec les autres actifs", nil
+}
+
+func (s *Store) backportCheck(task, id, asset, osName, detail string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := task + "|" + id + "|" + strings.ToLower(asset)
+	if s.backport[key] {
+		return ""
+	}
+	i := slices.IndexFunc(s.advisories, func(a *Advisory) bool { return a.CVE == id })
+	if i < 0 {
+		return ""
+	}
+	msg := backportedFix(s.advisories[i], osName, detail)
+	if msg == "" {
+		return ""
+	}
+	if s.backport == nil {
+		s.backport = map[string]bool{}
+	}
+	s.backport[key] = true
+	s.audit.Log("cve_report_backport", map[string]any{"task": task, "cve": id, "asset": asset, "os": osName})
+	return msg
 }
 
 func normAsset(s string) string {

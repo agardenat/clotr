@@ -304,3 +304,41 @@ func TestComplianceConfidential(t *testing.T) {
 		t.Fatalf("run confidentiel : %s", got)
 	}
 }
+
+func TestScopeCVECoverageFollowsDesignatedInstances(t *testing.T) {
+	dir := t.TempDir()
+	for name, kw := range map[string]string{"lakehouse": "parcel", "hosts": "vm"} {
+		if err := os.WriteFile(filepath.Join(dir, name+".yaml"), []byte("name: "+name+"\nplatforms: [linux]\nkeywords: ["+kw+"]\ntargets:\n  - {kind: k, name: t-"+name+"}\ntools:\n  - kind: inventory\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set, err := template.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := &app{cfg: &config.Config{Clients: []config.Client{{Name: "cli"}}}, registry: tools.NewRegistry(100), audit: audit.Nop(), instanceEnv: map[string][]string{}}
+	for _, n := range []string{"lakehouse", "hosts"} {
+		tpl, _ := set.Get(n)
+		in, err := template.NewInstance(n+"-cli", tpl, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.Client = "cli"
+		if err := in.Defer(context.Background(), "", time.Hour, false); err != nil {
+			t.Fatal(err)
+		}
+		rt.instances = append(rt.instances, in)
+		rt.registry.Add(in.Tools()...)
+		rt.registry.AddGroup(in.ToolPrefix())
+	}
+	if reg, _ := rt.scope(nil, "CVE-2026-0001 sur le parcel du client cli"); reg.Len() != 2 {
+		t.Fatalf("instances du client non proposées : %v", reg.Names())
+	}
+	if got := rt.platforms(); len(got) != 1 || got["lakehouse-cli"] == nil {
+		t.Fatalf("couverture hors des instances désignées : %v", got)
+	}
+	rt.scope(nil, "CVE-2026-0001 sur le client cli")
+	if got := rt.platforms(); len(got) != 2 {
+		t.Fatalf("client entier non couvert : %v", got)
+	}
+}

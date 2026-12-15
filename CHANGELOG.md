@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.114.5] - 2026-12-15
+- Correction : `--cve`, fiche transmise aux tâches avec les paquets corrigés par distribution (version-release, correctif rétroporté).
+- Correction : `cve_report` refuse une première fois un hôte `vulnerable` dont le paquet de distribution cité est au moins à la version corrigée de sa distribution (comparaison rpm et dpkg).
+- Correction : `--cve`, instances ajoutées au plan limitées à celles que la demande désigne (nom, template, mot-clé, cible, `-t`), toutes celles proposées sinon.
+
 ## [0.114.4] - 2026-12-15
 - Correction : `--cve`, chaque instance proposée dont les plateformes recoupent celles de la fiche reçoit une tâche ; tâche ajoutée au plan pour celle que le planificateur omet.
 - Modification : `--cve`, un hôte porté par plusieurs instances est vérifié une fois pour son système et ses paquets, et dans chaque instance de produit pour le logiciel qu'elle y gère.

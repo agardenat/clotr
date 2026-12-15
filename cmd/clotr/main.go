@@ -142,6 +142,7 @@ type app struct {
 	mcpServers   []*mcp.Server
 	mcpByName    map[string]*mcp.Server
 	instances    []*template.Instance
+	covered      []string
 	memory       *memory.Store
 	lang         string
 	environment  string
@@ -1506,7 +1507,7 @@ func (rt *app) scope(forced []string, text string) (*tools.Registry, string) {
 			clients = append(clients, cl.Name)
 		}
 	}
-	var offered, hidden []string
+	var offered, hidden, targeted []string
 	offeredBy := map[string][]string{}
 	offeredIn := map[[2]string][]string{}
 	for _, in := range rt.instances {
@@ -1520,7 +1521,11 @@ func (rt *app) scope(forced []string, text string) (*tools.Registry, string) {
 		})
 		generic := in.MentionGeneric(text) != ""
 		cited := named[in.Client] && (len(projects[in.Client]) == 0 || in.Project == "" || slices.Contains(projects[in.Client], in.Project))
-		if explicit || in.Activated() || in.MentionOwn(text) != "" || cited || generic && len(named) == 0 {
+		own := in.MentionOwn(text) != ""
+		if explicit || own || generic {
+			targeted = append(targeted, in.Name)
+		}
+		if explicit || in.Activated() || own || cited || generic && len(named) == 0 {
 			offered = append(offered, in.Name)
 			offeredBy[in.Client] = append(offeredBy[in.Client], in.Name)
 			if in.Project != "" {
@@ -1551,6 +1556,10 @@ func (rt *app) scope(forced []string, text string) (*tools.Registry, string) {
 				env = append(env, scopeLine("- Projet "+p.Name+" du client "+clientLabel(cl.Name), p.Aliases, p.Context, p.Vars)+". Instances de ce projet : "+strings.Join(names, ", ")+".")
 			}
 		}
+	}
+	rt.covered = slices.DeleteFunc(targeted, func(n string) bool { return !slices.Contains(offered, n) })
+	if len(rt.covered) == 0 {
+		rt.covered = offered
 	}
 	if len(rt.instances) > 0 {
 		rt.audit.Log("instances_scope", map[string]any{"offered": offered, "hidden": hidden, "clients": clients, "projects": projects})
@@ -1658,6 +1667,9 @@ func (rt *app) orchestrator(events progress.Sink, reg *tools.Registry, env strin
 func (rt *app) platforms() map[string][]string {
 	out := map[string][]string{}
 	for _, in := range rt.instances {
+		if !slices.Contains(rt.covered, in.Name) {
+			continue
+		}
 		var ps []string
 		if i := slices.IndexFunc(rt.cfg.Instances, func(c config.Instance) bool { return c.Name == in.Name }); i >= 0 {
 			ps = rt.cfg.Instances[i].Platforms
