@@ -29,13 +29,13 @@ type Item struct {
 type Store struct {
 	MaxChars int
 	dir      string
-	prefix string
-	mu     sync.Mutex
-	n      int
-	items  map[string]Item
-	held   map[string][]byte
-	order  []string
-	prior  []string
+	prefix   string
+	mu       sync.Mutex
+	n        int
+	items    map[string]Item
+	held     map[string][]byte
+	order    []string
+	prior    []string
 }
 
 var citeRe = regexp.MustCompile(`\bE(?:\d+\.)?\d{3,}\b`)

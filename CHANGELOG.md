@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.114.7] - 2026-12-15
+- Ajout : lecture seule, `systemctl` avec un nom d'unité calculé (`$(…)` vérifié) après un verbe de consultation ; `kubectl config get-contexts|get-clusters|get-users|current-context|view` (sans `--raw`).
+- Modification : un script shell à la syntaxe invalide est renvoyé à l'agent pour correction, sans question à l'utilisateur.
+- Correction : un nom de programme sans lettre ni chiffre (ex. `,`) est refusé d'office.
+
 ## [0.114.6] - 2026-12-15
 - Correction : `evidence_read` s'arrête à `tool_output_max_chars` et indique l'offset de la suite ; avec `pattern` ou `exclude`, `offset` s'applique aussi.
 - Correction : arrêt par non-progression, seules les lignes de preuve réellement renvoyées comptent comme lues (une lecture page par page d'une longue sortie arrêtait la tâche).

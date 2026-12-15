@@ -21,6 +21,8 @@ var accessMsgs = map[string]msg{
 	"access.pattern_chars":        {"control characters are not allowed", "caractères de contrôle interdits"},
 	"access.pattern_rest":         {"** is only allowed as the last argument, after the program", "** n'est permis qu'en dernier argument, après le programme"},
 	"access.argv_empty":           {"argv: program required", "argv : programme requis"},
+	"access.argv_program":         {"argv: %q is not a program name", "argv : %q n'est pas un nom de programme"},
+	"tpl.exec.malformed":          {"command %s not run, invalid shell syntax: %v; fix the command", "commande %s non exécutée, syntaxe shell invalide : %v ; corrige la commande"},
 	"access.argv_chars":           {"argv: argument %q contains control characters", "argv : l'argument %q contient des caractères de contrôle"},
 	"access.line":                 {"Access level: %s", "Niveau d'accès : %s"},
 	"access.cleanup_ok":           {"removed %s", "supprimé : %s"},

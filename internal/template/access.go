@@ -293,6 +293,11 @@ func (in *Instance) authorize(ctx context.Context, where string, argv []string, 
 		in.audit("exec_decision", f)
 		return nil
 	}
+	if errors.Is(roErr, access.ErrMalformed) {
+		f["decision"], f["error"] = "malformed", roErr.Error()
+		in.audit("exec_decision", f)
+		return i18n.E("tpl.exec.malformed", shown, roErr)
+	}
 	f["not_readonly"] = roErr.Error()
 	key := strings.Join(argv, "\x00")
 	approvals := in.approvals()

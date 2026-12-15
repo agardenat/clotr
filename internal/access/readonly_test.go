@@ -1,6 +1,7 @@
 package access
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -35,6 +36,11 @@ func TestReadOnlyAccepted(t *testing.T) {
 		{"crontab", "-u", "www-data", "-l"},
 		{"systemctl", "list-timers", "--all"},
 		{"systemctl", "status", "litellm"},
+		sh("systemctl is-active krb5kdc dirsrv@$(hostname -s).service httpd 2>&1; echo ---"),
+		sh("systemctl is-active $(systemctl list-units 'dirsrv@*' --no-legend | awk '{print $1}')"),
+		{"kubectl", "config", "get-contexts"},
+		{"kubectl", "config", "view"},
+		{"kubectl", "config", "current-context"},
 		{"journalctl", "-u", "litellm", "--since", "2026-10-20"},
 		{"ip", "addr", "show"},
 		{"ip", "route"},
@@ -88,81 +94,85 @@ func TestReadOnlyAccepted(t *testing.T) {
 
 func TestReadOnlyRefused(t *testing.T) {
 	refused := map[string][]string{
-		"node -p code":       {"node", "-p", "require('fs').writeFileSync('/tmp/x','')"},
-		"node -e sans print": {"node", "-e", "process.versions.brotli"},
-		"node -p double":     {"node", "-p", "process.version", "x"},
-		"awk system":         sh("dpkg -l | awk '{system($2)}'"),
-		"redirection":        sh("php -v > /tmp/out"),
-		"append":             sh("echo x >> /etc/hosts"),
-		"find -delete":       {"find", "/tmp", "-name", "x", "-delete"},
-		"snap install":       {"snap", "install", "node"},
-		"flatpak update":     {"flatpak", "update", "-y"},
-		"find -exec":         sh("find / -name php -exec rm {} \\;"),
-		"sort -o":            {"sort", "-o", "/etc/passwd2", "x"},
-		"sort -ro":           {"sort", "-ro", "out", "x"},
-		"uniq out":           {"uniq", "in", "out"},
-		"rpm -i":             {"rpm", "-i", "x.rpm"},
-		"rpm erase":          {"rpm", "-qa", "-e", "php"},
-		"dpkg -i":            {"dpkg", "-i", "x.deb"},
-		"apk add":            {"apk", "add", "php"},
-		"pip install":        {"pip", "install", "x"},
-		"php -r":             {"php", "-r", "echo 1;"},
-		"python -c":          {"python3", "-c", "print(1)"},
-		"curl post":          {"curl", "-X", "POST", "http://x"},
-		"sed":                sh("sed -i s/a/b/ /etc/php.ini"),
-		"rm":                 sh("ls; rm -rf /tmp/x"),
-		"background":         sh("sleep 100 &"),
-		"function":           sh("f() { rm -rf /; }; f"),
-		"variable program":   sh("X=rm; $X -rf /"),
-		"relative program":   {"./evil", "--version"},
-		"subst":              sh("echo $(rm -rf /tmp/x)"),
-		"proc out":           sh("ls > >(tee /tmp/x)"),
-		"secret":             {"cat", "/var/run/secrets/kubernetes.io/serviceaccount/token"},
-		"environ":            sh("cat /proc/1/environ"),
-		"date set":           {"date", "-s", "2020-01-01"},
-		"date set attached":  {"date", "-s@1"},
-		"date set cluster":   {"date", "-us", "2020-01-01"},
-		"date set cluster2":  {"date", "-us@1"},
-		"date set long":      {"date", "--set=2020-01-01"},
-		"date set abbrev":    {"date", "--se=2020-01-01"},
-		"date positional":    {"date", "010112002020"},
-		"date after dashes":  {"date", "--", "010112002020"},
-		"date date then pos": {"date", "-d", "@1", "010112002020"},
-		"date unknown long":  {"date", "--frobnicate"},
-		"date attached pos":  {"date", "-dbar", "010112002020"},
-		"sudo date set":      {"sudo", "-n", "date", "-s@1"},
-		"dnf install":        {"dnf", "-C", "install", "demo"},
-		"dnf history undo":   {"dnf", "history", "undo", "12"},
-		"dnf list refresh":   {"dnf", "list", "demo"},
-		"dnf check refresh":  {"dnf", "-q", "check-update", "demo"},
-		"dnf repofrompath":   {"dnf", "-C", "--repofrompath=r,https://demo.example", "list", "demo"},
-		"dnf assumeno":       {"dnf", "--assumeno", "update", "demo"},
-		"dnf config":         {"dnf", "-C", "-c", "/tmp/demo.conf", "list"},
-		"dnf alone":          {"dnf"},
-		"rke2 server":        {"rke2", "server"},
-		"rpm verify install": {"rpm", "-Vc", "-i", "demo"},
-		"bash history":       {"cat", "/root/.bash_history"},
-		"sudo zsh history":   {"sudo", "-n", "tail", ".zsh_history"},
-		"nested shell":       sh("bash -c 'rm -rf /'"),
-		"xargs":              sh("ls | xargs rm"),
-		"env":                {"env"},
-		"tee":                sh("ls | tee /tmp/x"),
-		"rw redirect":        sh("cat <> /etc/hosts"),
-		"dup file":           sh("ls >& /tmp/x"),
-		"versioned other":    {"nginx", "-s", "stop"},
-		"apachectl restart":  {"apachectl", "restart"},
-		"ldconfig":           {"ldconfig"},
-		"hostname set":       {"hostname", "evil"},
-		"control char":       {"ls", "a\nb"},
-		"ss kill":            {"ss", "-K", "dst", "1.2.3.4"},
-		"crontab edit":       {"crontab", "-r"},
-		"crontab file":       {"crontab", "/tmp/x"},
-		"systemctl stop":     {"systemctl", "stop", "litellm"},
-		"systemctl opt stop": {"systemctl", "--now", "disable", "x"},
-		"journal vacuum":     {"journalctl", "--vacuum-time=1d"},
-		"ip add":             {"ip", "addr", "add", "1.2.3.4/32", "dev", "eth0"},
-		"ip link down":       {"ip", "link", "set", "eth0", "down"},
-		"computed program":   sh("$(command -v php) -v"),
+		"node -p code":            {"node", "-p", "require('fs').writeFileSync('/tmp/x','')"},
+		"node -e sans print":      {"node", "-e", "process.versions.brotli"},
+		"node -p double":          {"node", "-p", "process.version", "x"},
+		"awk system":              sh("dpkg -l | awk '{system($2)}'"),
+		"redirection":             sh("php -v > /tmp/out"),
+		"append":                  sh("echo x >> /etc/hosts"),
+		"find -delete":            {"find", "/tmp", "-name", "x", "-delete"},
+		"snap install":            {"snap", "install", "node"},
+		"flatpak update":          {"flatpak", "update", "-y"},
+		"find -exec":              sh("find / -name php -exec rm {} \\;"),
+		"sort -o":                 {"sort", "-o", "/etc/passwd2", "x"},
+		"sort -ro":                {"sort", "-ro", "out", "x"},
+		"uniq out":                {"uniq", "in", "out"},
+		"rpm -i":                  {"rpm", "-i", "x.rpm"},
+		"rpm erase":               {"rpm", "-qa", "-e", "php"},
+		"dpkg -i":                 {"dpkg", "-i", "x.deb"},
+		"apk add":                 {"apk", "add", "php"},
+		"pip install":             {"pip", "install", "x"},
+		"php -r":                  {"php", "-r", "echo 1;"},
+		"python -c":               {"python3", "-c", "print(1)"},
+		"curl post":               {"curl", "-X", "POST", "http://x"},
+		"sed":                     sh("sed -i s/a/b/ /etc/php.ini"),
+		"rm":                      sh("ls; rm -rf /tmp/x"),
+		"background":              sh("sleep 100 &"),
+		"function":                sh("f() { rm -rf /; }; f"),
+		"variable program":        sh("X=rm; $X -rf /"),
+		"relative program":        {"./evil", "--version"},
+		"subst":                   sh("echo $(rm -rf /tmp/x)"),
+		"proc out":                sh("ls > >(tee /tmp/x)"),
+		"secret":                  {"cat", "/var/run/secrets/kubernetes.io/serviceaccount/token"},
+		"environ":                 sh("cat /proc/1/environ"),
+		"date set":                {"date", "-s", "2020-01-01"},
+		"date set attached":       {"date", "-s@1"},
+		"date set cluster":        {"date", "-us", "2020-01-01"},
+		"date set cluster2":       {"date", "-us@1"},
+		"date set long":           {"date", "--set=2020-01-01"},
+		"date set abbrev":         {"date", "--se=2020-01-01"},
+		"date positional":         {"date", "010112002020"},
+		"date after dashes":       {"date", "--", "010112002020"},
+		"date date then pos":      {"date", "-d", "@1", "010112002020"},
+		"date unknown long":       {"date", "--frobnicate"},
+		"date attached pos":       {"date", "-dbar", "010112002020"},
+		"sudo date set":           {"sudo", "-n", "date", "-s@1"},
+		"dnf install":             {"dnf", "-C", "install", "demo"},
+		"dnf history undo":        {"dnf", "history", "undo", "12"},
+		"dnf list refresh":        {"dnf", "list", "demo"},
+		"dnf check refresh":       {"dnf", "-q", "check-update", "demo"},
+		"dnf repofrompath":        {"dnf", "-C", "--repofrompath=r,https://demo.example", "list", "demo"},
+		"dnf assumeno":            {"dnf", "--assumeno", "update", "demo"},
+		"dnf config":              {"dnf", "-C", "-c", "/tmp/demo.conf", "list"},
+		"dnf alone":               {"dnf"},
+		"rke2 server":             {"rke2", "server"},
+		"rpm verify install":      {"rpm", "-Vc", "-i", "demo"},
+		"bash history":            {"cat", "/root/.bash_history"},
+		"sudo zsh history":        {"sudo", "-n", "tail", ".zsh_history"},
+		"nested shell":            sh("bash -c 'rm -rf /'"),
+		"xargs":                   sh("ls | xargs rm"),
+		"env":                     {"env"},
+		"tee":                     sh("ls | tee /tmp/x"),
+		"rw redirect":             sh("cat <> /etc/hosts"),
+		"dup file":                sh("ls >& /tmp/x"),
+		"versioned other":         {"nginx", "-s", "stop"},
+		"apachectl restart":       {"apachectl", "restart"},
+		"ldconfig":                {"ldconfig"},
+		"hostname set":            {"hostname", "evil"},
+		"control char":            {"ls", "a\nb"},
+		"ss kill":                 {"ss", "-K", "dst", "1.2.3.4"},
+		"crontab edit":            {"crontab", "-r"},
+		"crontab file":            {"crontab", "/tmp/x"},
+		"systemctl stop":          {"systemctl", "stop", "litellm"},
+		"systemctl opt stop":      {"systemctl", "--now", "disable", "x"},
+		"systemctl computed verb": sh("systemctl $(echo stop) x"),
+		"systemctl computed stop": sh("systemctl is-active $(systemctl stop x)"),
+		"kubectl config raw":      {"kubectl", "config", "view", "--raw"},
+		"kubectl config set":      {"kubectl", "config", "use-context", "prod"},
+		"journal vacuum":          {"journalctl", "--vacuum-time=1d"},
+		"ip add":                  {"ip", "addr", "add", "1.2.3.4/32", "dev", "eth0"},
+		"ip link down":            {"ip", "link", "set", "eth0", "down"},
+		"computed program":        sh("$(command -v php) -v"),
 	}
 	for name, argv := range refused {
 		if err := ReadOnly(argv); err == nil {
@@ -322,6 +332,26 @@ func TestReadOnlyKubectl(t *testing.T) {
 	for _, argv := range refused {
 		if err := ReadOnly(argv); err == nil {
 			t.Errorf("%q accepté", argv)
+		}
+	}
+}
+
+func TestMalformedScriptAndProgram(t *testing.T) {
+	err := ReadOnly([]string{"sh", "-c", "rpm -qa | grep -E ' (brotli)-[0-9] || echo NO_MATCH"})
+	if !errors.Is(err, ErrMalformed) {
+		t.Fatalf("script mal formé : %v", err)
+	}
+	if err := ReadOnly([]string{"sh", "-c", "awk 'match($0,/a/,m) {print m[1]}' /etc/hosts"}); err == nil || errors.Is(err, ErrMalformed) {
+		t.Fatalf("programme awk non reconnu traité comme script shell mal formé : %v", err)
+	}
+	for _, bad := range [][]string{{","}, {"--"}} {
+		if CheckArgv(bad) == nil {
+			t.Fatalf("programme %q accepté", bad)
+		}
+	}
+	for _, ok := range [][]string{{"["}, {"/usr/bin/[", "-f", "x"}, {"7z", "l", "x"}} {
+		if err := CheckArgv(ok); err != nil {
+			t.Fatalf("programme %q refusé : %v", ok, err)
 		}
 	}
 }

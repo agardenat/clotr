@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/agardenat/clotr/internal/i18n"
 )
@@ -157,6 +158,9 @@ func (c *Commands) Extend(extra Rules) (*Commands, error) {
 func CheckArgv(argv []string) error {
 	if len(argv) == 0 || strings.TrimSpace(argv[0]) == "" {
 		return i18n.E("access.argv_empty")
+	}
+	if argv[0] != "[" && !strings.ContainsFunc(argv[0], func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
+		return i18n.E("access.argv_program", argv[0])
 	}
 	for _, a := range argv {
 		if unsafeArg.MatchString(a) {

@@ -184,7 +184,7 @@ func TestCallSites(t *testing.T) {
 
 func TestGuessAndReportFrom(t *testing.T) {
 	for text, want := range map[string]string{
-		"CVE-2026-119618 sur acme":                  "fr",
+		"CVE-2026-119618 sur acme":                   "fr",
 		"Est-ce que CVE-2024-6387 touche le poste ?": "fr",
 		"Is CVE-2024-6387 affecting our hosts?":      "en",
 		"check CVE-2024-6387 on the k8s clusters":    "en",

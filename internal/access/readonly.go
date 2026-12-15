@@ -1,6 +1,7 @@
 package access
 
 import (
+	"errors"
 	"fmt"
 	"path"
 	"regexp"
@@ -110,13 +111,15 @@ func sensitive(text string) error {
 	return nil
 }
 
+var ErrMalformed = errors.New("script illisible")
+
 func readOnlyScript(script string, trusted []string, rules *Commands) error {
 	f, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(script), "")
 	if err != nil {
 		if serr := sensitive(script); serr != nil {
 			return serr
 		}
-		return fmt.Errorf("script illisible : %v", err)
+		return fmt.Errorf("%w : %v", ErrMalformed, err)
 	}
 	if err := sensitiveScript(f, script); err != nil {
 		return err
@@ -253,29 +256,30 @@ var (
 		"getconf", "lsb_release", "sha1sum", "sha256sum", "sha512sum", "md5sum", "strings", "od", "tac", "nl", "comm",
 		"diff", "cmp", "locale", "lscpu", "column", "expr", "seq", "dpkg-query", "ldconfig", "netstat",
 		"lsof", "last", "lastlog", "who", "w", "getfacl", "lsattr", "pgrep", "ldd", "findmnt", "lsblk", "namei")
-	dateLongValue  = set("date", "file", "reference")
-	dateLongFlag   = set("utc", "universal", "rfc-email", "rfc-3339", "iso-8601", "debug", "help", "version", "resolution")
-	nodeEval       = set("-p", "--print", "-e", "--eval")
-	versionArgs    = []string{"-v", "-V", "--version", "-version", "version", "-m", "-i", "-M", "-l"}
-	versioned      = regexp.MustCompile(`^(php[0-9.]*|php-fpm[0-9.]*|php-cgi[0-9.]*|java|python[0-9.]*|node|nodejs|nginx|httpd|apache2|apachectl|apache2ctl|perl|ruby|go|mysql|mysqld|mariadb|postgres|psql|redis-server|curl|wget|git|openssl|dotnet|tomcat[0-9.]*|catalina\.sh|lighttpd|caddy|frankenphp|litespeed|lsphp[0-9.]*|rke2|k3s)$`)
-	dupTarget      = regexp.MustCompile(`^(\d+|-)$`)
-	sortOutput     = regexp.MustCompile(`^-[a-zA-Z]*o`)
-	pipName        = regexp.MustCompile(`^pip[0-9.]*$`)
-	rpmVerify      = regexp.MustCompile(`^-V[a-zA-Z]*$`)
-	dnfCached      = set("list", "info", "repoquery", "check-update")
-	dnfHistoryRead = set("list", "info", "summary", "userinstalled")
-	findActions    = set("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls")
-	rpmWrite       = set("-i", "-U", "-F", "-e", "--install", "--upgrade", "--freshen", "--erase", "--import", "--rebuilddb", "--initdb", "--setperms", "--setugids", "--restore", "--delsign", "--addsign", "--reinstall")
-	ssWrite        = set("-K", "--kill")
-	journalWrite   = set("--rotate", "--flush", "--relinquish-var", "--smart-relinquish-var", "--sync", "--setup-keys", "--update-catalog")
-	ipWrite        = set("add", "del", "delete", "change", "replace", "set", "flush", "append", "save", "restore", "exec", "up", "down", "attach", "detach")
-	systemctlRead  = set("list-units", "list-unit-files", "list-timers", "list-sockets", "list-dependencies", "list-jobs", "status", "show", "cat", "is-active", "is-enabled", "is-failed", "is-system-running", "get-default")
-	kubectlRead    = set("get", "describe", "logs", "top", "version", "api-resources", "api-versions", "explain", "events")
-	kubectlGlobal  = set("-n", "--namespace", "--kubeconfig", "--context", "--cluster", "--user")
-	kubectlOption  = regexp.MustCompile(`^(-A|--all-namespaces|--(namespace|kubeconfig|context|cluster|user|request-timeout)=.*)$`)
-	kubectlRefused = regexp.MustCompile(`^(-[a-zA-Z]*w[a-zA-Z]*|--watch(-only)?(=.*)?|--follow(=.*)?|--raw(=.*)?|-v(=.*)?|--v(=.*)?|--as(-group|-uid)?(=.*)?)$`)
-	kubectlFollow  = regexp.MustCompile(`^-[a-zA-Z]*f[a-zA-Z]*$`)
-	dpkgRead       = set("-l", "-L", "-s", "-S", "-p", "--list", "--listfiles", "--status", "--search", "--print-avail", "--print-architecture", "--version")
+	dateLongValue     = set("date", "file", "reference")
+	dateLongFlag      = set("utc", "universal", "rfc-email", "rfc-3339", "iso-8601", "debug", "help", "version", "resolution")
+	nodeEval          = set("-p", "--print", "-e", "--eval")
+	versionArgs       = []string{"-v", "-V", "--version", "-version", "version", "-m", "-i", "-M", "-l"}
+	versioned         = regexp.MustCompile(`^(php[0-9.]*|php-fpm[0-9.]*|php-cgi[0-9.]*|java|python[0-9.]*|node|nodejs|nginx|httpd|apache2|apachectl|apache2ctl|perl|ruby|go|mysql|mysqld|mariadb|postgres|psql|redis-server|curl|wget|git|openssl|dotnet|tomcat[0-9.]*|catalina\.sh|lighttpd|caddy|frankenphp|litespeed|lsphp[0-9.]*|rke2|k3s)$`)
+	dupTarget         = regexp.MustCompile(`^(\d+|-)$`)
+	sortOutput        = regexp.MustCompile(`^-[a-zA-Z]*o`)
+	pipName           = regexp.MustCompile(`^pip[0-9.]*$`)
+	rpmVerify         = regexp.MustCompile(`^-V[a-zA-Z]*$`)
+	dnfCached         = set("list", "info", "repoquery", "check-update")
+	dnfHistoryRead    = set("list", "info", "summary", "userinstalled")
+	findActions       = set("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls")
+	rpmWrite          = set("-i", "-U", "-F", "-e", "--install", "--upgrade", "--freshen", "--erase", "--import", "--rebuilddb", "--initdb", "--setperms", "--setugids", "--restore", "--delsign", "--addsign", "--reinstall")
+	ssWrite           = set("-K", "--kill")
+	journalWrite      = set("--rotate", "--flush", "--relinquish-var", "--smart-relinquish-var", "--sync", "--setup-keys", "--update-catalog")
+	ipWrite           = set("add", "del", "delete", "change", "replace", "set", "flush", "append", "save", "restore", "exec", "up", "down", "attach", "detach")
+	systemctlRead     = set("list-units", "list-unit-files", "list-timers", "list-sockets", "list-dependencies", "list-jobs", "status", "show", "cat", "is-active", "is-enabled", "is-failed", "is-system-running", "get-default")
+	kubectlConfigRead = set("get-contexts", "get-clusters", "get-users", "current-context", "view")
+	kubectlRead       = set("get", "describe", "logs", "top", "version", "api-resources", "api-versions", "explain", "events")
+	kubectlGlobal     = set("-n", "--namespace", "--kubeconfig", "--context", "--cluster", "--user")
+	kubectlOption     = regexp.MustCompile(`^(-A|--all-namespaces|--(namespace|kubeconfig|context|cluster|user|request-timeout)=.*)$`)
+	kubectlRefused    = regexp.MustCompile(`^(-[a-zA-Z]*w[a-zA-Z]*|--watch(-only)?(=.*)?|--follow(=.*)?|--raw(=.*)?|-v(=.*)?|--v(=.*)?|--as(-group|-uid)?(=.*)?)$`)
+	kubectlFollow     = regexp.MustCompile(`^-[a-zA-Z]*f[a-zA-Z]*$`)
+	dpkgRead          = set("-l", "-L", "-s", "-S", "-p", "--list", "--listfiles", "--status", "--search", "--print-avail", "--print-architecture", "--version")
 )
 
 func set(items ...string) map[string]bool {
@@ -385,10 +389,10 @@ func readOnlyCall(args []arg) error {
 		}
 		return fmt.Errorf("crontab : seul -l est en lecture seule")
 	case prog == "systemctl":
-		if err := literal(); err != nil {
-			return err
-		}
 		for _, a := range rest {
+			if !a.lit {
+				return fmt.Errorf("%s : argument non littéral", prog)
+			}
 			if strings.HasPrefix(a.s, "-") {
 				continue
 			}
@@ -607,6 +611,7 @@ func readOnlyKubectl(prog string, rest []arg) error {
 	case verb == "cluster-info" && len(after) == 0:
 		return nil
 	case verb == "auth" && len(after) > 0 && after[0].s == "can-i":
+	case verb == "config" && len(after) > 0 && kubectlConfigRead[after[0].s]:
 	case !kubectlRead[verb]:
 		return fmt.Errorf("%s %s n'est pas une consultation", prog, verb)
 	}
