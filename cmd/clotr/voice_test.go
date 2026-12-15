@@ -85,6 +85,9 @@ func TestRestatePrompt(t *testing.T) {
 	if !strings.Contains(restatePrompt(true, "Alex"), "salue-le par ce prénom") || strings.Contains(restatePrompt(false, "Alex"), "Alex") || strings.Contains(restatePrompt(true, ""), "prénom") {
 		t.Fatal("salutation et prénom seulement au premier échange du jour")
 	}
+	if !strings.Contains(spokenLanguage("en"), "anglais") || !strings.Contains(spokenLanguage("fr"), "français") {
+		t.Fatal("langue de la phrase imposée")
+	}
 	if firstName(" Alex ") != "Alex" {
 		t.Fatal("prénom de la configuration")
 	}

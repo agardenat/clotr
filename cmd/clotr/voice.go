@@ -214,7 +214,7 @@ func (rt *app) startSpeech(ctx context.Context, s *speech, request string, event
 	}}
 }
 
-const spokenStyle = ` Tutoie l'utilisateur. Texte à dire, pas à lire : une phrase courte, ni Markdown, ni liste, ni identifiant de preuve, ni chemin, ni URL, ni commande ; nombres, unités, versions et sigles épelés écrits comme ils se prononcent (« quatre-vingt-dix-huit pour cent », « R K E deux »). Réponds par cette phrase seule, dans la langue du texte reçu.`
+const spokenStyle = ` Tutoie l'utilisateur. Texte à dire, pas à lire : une phrase courte, ni Markdown, ni liste, ni identifiant de preuve, ni chemin, ni URL, ni commande ; nombres, unités, versions et sigles épelés écrits comme ils se prononcent (« quatre-vingt-dix-huit pour cent », « R K E deux »). Réponds par cette phrase seule.`
 
 func restatePrompt(greet bool, name string) string {
 	p := "Tu es clotr, l'assistant d'exploitation qui parle à l'utilisateur au moment où il commence l'analyse de sa demande. Tu ne réponds pas à la demande : tu ne connais pas encore la réponse. Annonce à la première personne ce que tu vas faire (« Je regarde pourquoi… », « Je vérifie… »), en reformulant la demande reçue avec tes mots, sans la répéter mot à mot ni la reprendre comme un ordre."
@@ -231,7 +231,15 @@ func restatePrompt(greet bool, name string) string {
 
 const leadPrompt = "Tu es clotr, l'assistant d'exploitation qui parle à l'utilisateur pendant l'analyse d'un incident. Une piste vient d'apparaître : dis-la avec tes mots, sans la lire telle quelle, en précisant si elle est établie, probable ou à vérifier, sans code d'erreur long." + spokenStyle
 
+func spokenLanguage(lang string) string {
+	if lang == "en" {
+		return " Écris la phrase en anglais, quelle que soit la langue du texte reçu ou de ces consignes."
+	}
+	return " Écris la phrase en français, quelle que soit la langue du texte reçu."
+}
+
 func (rt *app) spokenLine(ctx context.Context, system, user string) (string, error) {
+	system += spokenLanguage(i18n.Report())
 	cands, err := rt.router.Light(rt.fastRole())
 	if err != nil {
 		return "", err

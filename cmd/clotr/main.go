@@ -2598,6 +2598,7 @@ func cmdChat(ctx context.Context, o *options, args []string) error {
 		Turn: func(ctx context.Context, request string, events progress.Sink, answer func(string)) progress.TurnResult {
 			i18n.UIFrom(request)
 			if sp != nil {
+				i18n.ReportFrom(o.lang, request)
 				sp.begin()
 				events = rt.startSpeech(ctx, sp, request, events)
 				live := sp.live()

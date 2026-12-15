@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.114.3] - 2026-12-15
+- Correction : `--speak`, demande reformulée et pistes rédigées dans la langue du rapport (une demande en anglais était reformulée en français) ; en `--chat`, langue déterminée à chaque tour avant la phrase de début.
+
 ## [0.114.2] - 2026-12-15
 - Ajout : `ui_language: auto` et `--ui-lang auto`, interface dans la langue de la demande (`run`, `plan`, chaque tour de `--chat`), sinon dans celle du système (`LC_ALL`, `LC_MESSAGES`, `LANG`).
 - Modification : `--speak`, phrases courtes (demande reformulée, pistes) rédigées par le modèle le plus rapide du catalogue, outils non exigés, politique souveraine respectée ; nouvel essai sur 429 et erreurs passagères.
