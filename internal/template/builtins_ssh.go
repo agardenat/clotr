@@ -38,12 +38,16 @@ func (in *Instance) remote(ctx context.Context, tool string, t *Target, h *Host,
 		}
 		in.setSudoNeedsPassword(ep)
 	}
+	return in.sudoWithPassword(ctx, pool, tool, t, ep, login, build(ssh.Builder{}), maxBytes)
+}
+
+func (in *Instance) sudoWithPassword(ctx context.Context, pool sshExecutor, tool string, t *Target, ep ssh.Endpoint, login *sshLogin, cmd string, maxBytes int) (ssh.Result, error) {
 	for attempt := 1; ; attempt++ {
 		pw, err := login.password(ctx)
 		if err != nil {
 			return ssh.Result{}, err
 		}
-		res, err := in.exec(ctx, pool, tool, t, ep, login, ssh.SudoWithPassword(build(ssh.Builder{})), pw+"\n", maxBytes)
+		res, err := in.exec(ctx, pool, tool, t, ep, login, ssh.SudoWithPassword(cmd), pw+"\n", maxBytes)
 		if err != nil || res.Exit == 0 || !ssh.SudoPasswordRejected(res.Stderr) {
 			return res, err
 		}
@@ -56,6 +60,20 @@ func (in *Instance) remote(ctx context.Context, tool string, t *Target, h *Host,
 }
 
 const sudoAttempts = 3
+
+func sudoNonInteractive(argv []string) ([]string, bool) {
+	if len(argv) < 3 || argv[0] != "sudo" || argv[1] != "-n" {
+		return nil, false
+	}
+	rest := argv[2:]
+	if rest[0] == "--" {
+		rest = rest[1:]
+	}
+	if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
+		return nil, false
+	}
+	return rest, true
+}
 
 func (in *Instance) remoteExec(ctx context.Context, tool string, t *Target, h *Host, argv []string, maxBytes int, prefix ...string) (ssh.Result, error) {
 	return in.remoteExecWithin(ctx, tool, t, h, argv, maxBytes, 0, prefix...)
@@ -83,13 +101,27 @@ func (in *Instance) remoteExecWithin(ctx context.Context, tool string, t *Target
 	if err != nil {
 		return ssh.Result{}, err
 	}
-	cmd := ssh.Exec(append(slices.Clone(prefix), argv...))
+	full := append(slices.Clone(prefix), argv...)
+	run := func(ctx context.Context) (ssh.Result, error) {
+		rest, ok := sudoNonInteractive(full)
+		if !ok || !in.sudo || login == nil {
+			return in.exec(ctx, pool, tool, t, ep, login, ssh.Exec(full), "", maxBytes)
+		}
+		if !in.sudoNeedsPassword(ep) {
+			res, err := in.exec(ctx, pool, tool, t, ep, login, ssh.Exec(full), "", maxBytes)
+			if err != nil || !ssh.SudoNeedsPassword(res) {
+				return res, err
+			}
+			in.setSudoNeedsPassword(ep)
+		}
+		return in.sudoWithPassword(ctx, pool, tool, t, ep, login, ssh.Exec(rest), maxBytes)
+	}
 	if timeout <= 0 {
-		return in.exec(ctx, pool, tool, t, ep, login, cmd, "", maxBytes)
+		return run(ctx)
 	}
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	res, err := in.exec(cctx, pool, tool, t, ep, login, cmd, "", maxBytes)
+	res, err := run(cctx)
 	if err != nil && ctx.Err() == nil && errors.Is(cctx.Err(), context.DeadlineExceeded) {
 		return ssh.Result{}, i18n.E("tpl.ssh.exec_timeout", where, timeout)
 	}

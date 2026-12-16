@@ -104,6 +104,106 @@ func writeAndParseErr(t *testing.T, yaml, star string) error {
 	return err
 }
 
+func TestSSHExecSudoPassword(t *testing.T) {
+	tpl := writeTemplate(t, `name: x
+script: x.star
+connectors:
+  ssh:
+    driver: ssh
+    user: ops
+    sudo: true
+    auth: {password_env: X_UNSET_PW}
+tools:
+  - kind: ssh_exec
+ssh_paths: {allow: [/var/log/**]}
+`, `
+def discover(ctx):
+    return {"targets": [{"name": "t", "kind": "hosts", "hosts": [{"name": "web1", "ip": "10.0.0.7"}, {"name": "web2", "ip": "10.0.0.8"}]}]}
+`)
+	in, err := NewInstance("i", tpl, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := in.Discover(context.Background(), "", 0, true); err != nil {
+		t.Fatal(err)
+	}
+	rec := &recordSSH{reply: func(cmd, stdin string) ssh.Result {
+		switch {
+		case strings.HasPrefix(cmd, "exec 'sudo' '-n' ") && strings.Contains(cmd, "/opt/f"):
+			return ssh.Result{Stderr: "sudo: a password is required\n", Exit: 1}
+		case strings.HasPrefix(cmd, "exec 'sudo' '-n' "):
+			return ssh.Result{Stdout: "sans mot de passe\n"}
+		case strings.HasPrefix(cmd, "sudo -S ") && stdin == "pw\n":
+			return ssh.Result{Stdout: "valeur\n"}
+		case strings.HasPrefix(cmd, "sudo -S "):
+			return ssh.Result{Stderr: "Sorry, try again.\nsudo: 1 incorrect password attempt\n", Exit: 1}
+		}
+		return ssh.Result{Stdout: "ok\n"}
+	}}
+	in.pool = rec
+	in.creds[in.sshName] = creds.Pair{Pass: "pw"}
+	in.SetAccess(access.Exec)
+	if desc := in.Tools()[0].Description(); !strings.Contains(desc, "argv commence par sudo -n") {
+		t.Errorf("consigne sudo absente : %q", desc)
+	}
+	tools := toolMap(in)
+	call := func(js string) string {
+		t.Helper()
+		out, err := tools["i_ssh_exec"](js)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	for range 2 {
+		if out := call(`{"host":"web1","argv":["sudo","-n","grep","-n","k","/opt/f"]}`); !strings.Contains(out, "valeur") || !strings.Contains(out, "[exit 0]") {
+			t.Fatalf("sudo avec mot de passe : %q", out)
+		}
+	}
+	want := []string{
+		"ops@10.0.0.7 exec 'sudo' '-n' 'grep' '-n' 'k' '/opt/f' </dev/null",
+		"ops@10.0.0.7 sudo -S -p '' -- sh -c " + ssh.Quote("exec </dev/null; exec 'grep' '-n' 'k' '/opt/f' </dev/null"),
+	}
+	want = append(want, want[1])
+	if !slices.Equal(rec.calls, want) {
+		t.Fatalf("appels : %q", rec.calls)
+	}
+	rec.calls = nil
+	if out := call(`{"host":"web2","argv":["sudo","-n","grep","-n","k","/var/log/a"]}`); !strings.Contains(out, "sans mot de passe") || len(rec.calls) != 1 {
+		t.Fatalf("sudo sans mot de passe : %q %q", out, rec.calls)
+	}
+	rec.calls = nil
+	call(`{"host":"web2","argv":["sh","-c","sudo -n grep k /opt/f"]}`)
+	call(`{"host":"web2","argv":["id"]}`)
+	if len(rec.calls) != 2 || strings.Contains(strings.Join(rec.calls, "\n"), "sudo -S") {
+		t.Fatalf("repli hors sudo -n en tête : %q", rec.calls)
+	}
+	in.creds[in.sshName] = creds.Pair{Pass: "faux"}
+	if _, err := tools["i_ssh_exec"](`{"host":"web1","argv":["sudo","-n","grep","-n","k","/opt/f"]}`); err == nil || !strings.Contains(err.Error(), "refused by sudo") {
+		t.Fatalf("mot de passe sudo refusé : %v", err)
+	}
+}
+
+func TestSudoNonInteractive(t *testing.T) {
+	for _, c := range []struct {
+		argv []string
+		rest []string
+	}{
+		{[]string{"sudo", "-n", "id"}, []string{"id"}},
+		{[]string{"sudo", "-n", "--", "cat", "/f"}, []string{"cat", "/f"}},
+		{[]string{"sudo", "-n", "-u", "dss", "id"}, nil},
+		{[]string{"sudo", "id"}, nil},
+		{[]string{"sudo", "-n"}, nil},
+		{[]string{"sudo", "-n", "--"}, nil},
+		{[]string{"id"}, nil},
+	} {
+		rest, ok := sudoNonInteractive(c.argv)
+		if ok != (c.rest != nil) || !slices.Equal(rest, c.rest) {
+			t.Errorf("%q : %q %v", c.argv, rest, ok)
+		}
+	}
+}
+
 func TestSSHExecSudo(t *testing.T) {
 	tpl := writeTemplate(t, `name: x
 script: x.star

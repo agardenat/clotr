@@ -522,12 +522,20 @@ func sshResolveTool(in *Instance, name, desc string) tools.Tool {
 func sshExecTool(in *Instance, name, desc string) tools.Tool {
 	var prefix []string
 	how := "sans shell ni sudo"
-	if in.execSudo {
+	switch {
+	case in.execSudo && in.sudo:
+		prefix, how = []string{"sudo", "-n"}, "en sudo (root, mot de passe fourni par clotr si l'hôte l'exige), sans shell"
+	case in.execSudo:
 		prefix, how = []string{"sudo", "-n"}, "en sudo -n (root, sans mot de passe), sans shell"
+	}
+	root := ""
+	if in.sudo && !in.execSudo {
+		how = "sans shell"
+		root = " Commande en root : argv commence par sudo -n, clotr fournit alors le mot de passe si l'hôte l'exige ; un sudo placé dans un sh -c n'en reçoit pas."
 	}
 	return fnTool{
 		name:   name,
-		desc:   withDesc(desc, "Exécute une commande sur un hôte en SSH, "+how+" (argv : programme puis arguments, aucune redirection ni substitution), et renvoie sa sortie (64 Kio max, secrets masqués) et son code de sortie.\n"+in.commandsDesc()),
+		desc:   withDesc(desc, "Exécute une commande sur un hôte en SSH, "+how+" (argv : programme puis arguments, aucune redirection ni substitution), et renvoie sa sortie (64 Kio max, secrets masqués) et son code de sortie."+root+"\n"+in.commandsDesc()),
 		schema: `{"type":"object","properties":{` + hostProps + `,"argv":{"type":"array","items":{"type":"string"},"description":"programme puis arguments, ex: [\"php\", \"-v\"]"}},"required":["host","argv"]}`,
 		call: func(ctx context.Context, raw json.RawMessage) (string, error) {
 			a, err := tools.Decode[struct {

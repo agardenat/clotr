@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.115.2] - 2026-12-16
+- Correction : `ssh_exec` d'une instance en `sudo: true`, commande commençant par `sudo -n` relancée en `sudo -S` avec le mot de passe du compte quand l'hôte l'exige.
+- Modification : description de `ssh_exec` en `sudo: true`, `sudo -n` en tête de la commande pour recevoir le mot de passe, pas dans un `sh -c`.
+
 ## [0.115.1] - 2026-12-16
 - Correction : voix, sigles en majuscules épelés (`API`, `NVMe`, `VMs`, `RKE2`), sauf YARN, RAM, NAT, RAID, JSON, YAML, SAML.
 - Correction : voix, noms d'hôtes et identifiants épelés par morceaux courts ou imprononçables, chiffres lus en nombres, par tranches de 3 au-delà de 6 chiffres.
