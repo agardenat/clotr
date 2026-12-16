@@ -27,6 +27,7 @@ type Speaker struct {
 	lang   func() string
 	mu     sync.Mutex
 	units  map[string]*unit
+	names  map[string]bool
 	say    sync.Mutex
 }
 
@@ -40,6 +41,13 @@ func New(c *config.VoiceConf) *Speaker {
 		dir = filepath.Join(d, "clotr")
 	}
 	return &Speaker{conf: c, output: output, logDir: dir, lang: i18n.Report, units: map[string]*unit{}}
+}
+
+func (s *Speaker) Names(names ...string) {
+	s.names = map[string]bool{}
+	for _, n := range names {
+		s.names[strings.ToLower(n)] = true
+	}
 }
 
 func (s *Speaker) current() *unit {
@@ -93,11 +101,13 @@ func (s *Speaker) Text(text string) string {
 }
 
 func (s *Speaker) text(u *unit, text string) string {
-	text = report.Spoken(text)
-	if s.lang() == "fr" {
+	lang := s.lang()
+	text = u.words.Apply(report.Spoken(text))
+	text = SpellIdentifiers(text, lang, s.names)
+	if lang == "fr" {
 		text = SpellNumbers(text)
 	}
-	return u.words.Apply(text)
+	return text
 }
 
 func (s *Speaker) Say(ctx context.Context, text string) (time.Duration, error) {

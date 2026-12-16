@@ -53,6 +53,16 @@ type speech struct {
 	stop   context.CancelFunc
 }
 
+func newSpeaker(cfg *config.Config) *voice.Speaker {
+	sp := voice.New(cfg.Voice)
+	names := make([]string, 0, len(cfg.Clients))
+	for _, cl := range cfg.Clients {
+		names = append(names, cl.Name)
+	}
+	sp.Names(names...)
+	return sp
+}
+
 func newSpeech(ctx context.Context, cfg *config.Config, confidential bool, warn func(string)) (*speech, error) {
 	if cfg.Voice == nil {
 		return nil, i18n.E("voice.no_config")
@@ -61,7 +71,7 @@ func newSpeech(ctx context.Context, cfg *config.Config, confidential bool, warn 
 		return nil, i18n.E("voice.confidential", cfg.Voice.TTS.URL)
 	}
 	wctx, stop := context.WithCancel(ctx)
-	s := &speech{sp: voice.New(cfg.Voice), warn: warn, wake: make(chan struct{}, 1), stop: stop}
+	s := &speech{sp: newSpeaker(cfg), warn: warn, wake: make(chan struct{}, 1), stop: stop}
 	s.idle = sync.NewCond(&s.mu)
 	go func() {
 		if err := <-s.sp.Warm(wctx); err != nil && wctx.Err() == nil {
@@ -386,7 +396,7 @@ func cmdVoiceCheck(ctx context.Context, o *options, args []string, w io.Writer) 
 	if cfg.Voice == nil {
 		return i18n.E("voice.no_config")
 	}
-	sp := voice.New(cfg.Voice)
+	sp := newSpeaker(cfg)
 	defer sp.Close()
 	svc, _ := cfg.Voice.For(i18n.Report())
 	fmt.Fprintln(w, i18n.T("voice.check.server", svc.API, svc.URL))

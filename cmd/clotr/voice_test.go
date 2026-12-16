@@ -63,7 +63,7 @@ func TestSpeechQueue(t *testing.T) {
 	s.begin()
 	s.finish(context.Background(), &orchestrator.Report{Markdown: "# Rapport\n\n## Conclusion\n\nRien à signaler sur **web1** [E001].\n"})
 	s.wait()
-	if said[len(said)-1] != "Rien à signaler sur web1." || len(warns) != 0 {
+	if said[len(said)-1] != "Rien à signaler sur web 1." || len(warns) != 0 {
 		t.Fatalf("repli sur le premier paragraphe : %q, avertissements %v", said, warns)
 	}
 	if _, err := os.Stat(out); err != nil {

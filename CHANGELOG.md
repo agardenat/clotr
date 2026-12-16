@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.115.1] - 2026-12-16
+- Correction : voix, sigles en majuscules épelés (`API`, `NVMe`, `VMs`, `RKE2`), sauf YARN, RAM, NAT, RAID, JSON, YAML, SAML.
+- Correction : voix, noms d'hôtes et identifiants épelés par morceaux courts ou imprononçables, chiffres lus en nombres, par tranches de 3 au-delà de 6 chiffres.
+- Correction : voix, noms de clients de la configuration épelés s'ils sont courts ou imprononçables, lus comme des mots sinon, même en majuscules.
+- Ajout : voix en français, unités collées développées (`30s`, `200ms`, `5Go`, `2d`, `14h30`).
+
 ## [0.115.0] - 2026-12-15
 - Modification : `cve_report` demande `entry_point` (active, inactive, unmeasured) et `access` (public, restricted) au lieu de `exposure` ; clotr en déduit l'exposition.
 - Modification : libellés d'exposition décrivant le point d'entrée (inactif ; actif, accès restreint ; actif et joignable ; non mesuré, traité comme exposé).

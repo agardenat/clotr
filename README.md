@@ -171,6 +171,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 - Phrases dites l'une après l'autre ; pistes non encore dites abandonnées à l'arrivée du résumé ; `s` coupe la voix dans `--chat`.
 - Serveur de voix choisi selon la langue du rapport (`languages.<langue>`, sinon `tts`) ; Pocket TTS ou API `/v1/audio/speech`, démarré par `voice.tts.command` (`${CLOTR_CONFIG_DIR}` : répertoire de la configuration) quand son adresse ne répond pas, relancé s'il s'arrête, arrêté en fin de run ; audio lu en flux par `aplay` ou `paplay`, sur fichier par `pw-play`, `afplay` (macOS) ou PowerShell (Windows), ou par `voice.output`.
 - Texte dit sans Markdown, preuves, liens ni listes ; nombres, heures et pourcentages écrits en toutes lettres en français ; prononciation par `voice.pronounce` (`clotr` → « Clotair » par défaut).
+- Sigles en majuscules (jusqu'à 5 lettres, sauf YARN, RAM, NAT, RAID, JSON, YAML, SAML) épelés ; noms d'hôtes et identifiants : morceaux courts ou imprononçables épelés, chiffres lus en nombres (au-delà de 6 chiffres, par tranches de 3) ; noms de clients courts ou imprononçables épelés, les autres lus comme des mots ; unités collées développées en français (`30s`, `200ms`, `5Go`, `14h30`) ; `voice.pronounce` appliqué avant.
 - Session confidentielle : serveur de voix sur le poste exigé.
 
 ### Templates
