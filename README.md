@@ -85,7 +85,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 | `clotr cve <CVE\|GHSA>… [--force] [--json]` | fiche CVE seule, sources officielles et cache partagé avec `run --cve`, `--force` la rédige de nouveau |
 | `clotr sessions` | liste des sessions |
 | `clotr sessions commands [--all]` | commandes soumises à l'utilisateur dans les audits, rejouées avec l'analyse de lecture seule et les templates actuels |
-| `clotr session <nom\|last>` | rapport d'un tour, `--evidence`, `--synthesize`, `--export` |
+| `clotr session <nom\|last>` | rapport d'un tour, `--evidence`, `--synthesize`, `--export`, `--json` et `--progress-json` avec `--synthesize` |
 | `clotr export <fichier.md\|->` | Markdown vers `.docx` ou `.pdf`, `--mode` pour le type de document (libellé et couverture du template), `--label` pour un autre libellé |
 | `clotr sync` | exécution des templates de démarrage |
 | `clotr secrets test <ref>` | lecture d'une référence de secret, longueur et compte déduit, jamais la valeur |

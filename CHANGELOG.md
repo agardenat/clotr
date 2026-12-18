@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.116.1] - 2026-12-18
+- Ajout : `clotr session --synthesize --json`, même document que `run --json` (résultats, rapport, CVE), et `--progress-json`.
+
 ## [0.116.0] - 2026-12-18
 - Ajout : `sovereign: true` sur un connecteur `mcp` ou `http` d'un template, template de document (`--export`) ou de schéma (`--dat`, `--diagram`) utilisable en session confidentielle.
 - Ajout : `clotr export --label`, type de document affiché sur la couverture à la place du libellé de `--mode`.

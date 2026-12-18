@@ -378,6 +378,8 @@ func newRoot() *cobra.Command {
 	sessionCmd.Flags().BoolVar(&o.raw, "raw", false, i18n.T("cli.flag.raw"))
 	sessionCmd.Flags().BoolVar(&o.withEvidence, "with-evidence", false, i18n.T("cli.flag.with_evidence"))
 	sessionCmd.Flags().StringVar(&o.exportFmt, "export", "", i18n.T("cli.flag.export"))
+	sessionCmd.Flags().BoolVar(&o.json, "json", false, i18n.T("cli.flag.session_json"))
+	sessionCmd.Flags().BoolVar(&o.progressJSON, "progress-json", false, i18n.T("cli.flag.progress_json"))
 	sessionCmd.Flags().BoolVarP(&o.quiet, "quiet", "q", false, i18n.T("cli.flag.quiet"))
 	sessionCmd.Flags().BoolVar(&o.plain, "plain", false, i18n.T("cli.flag.plain"))
 
@@ -2392,22 +2394,7 @@ func cmdRun(ctx context.Context, o *options, args []string, w io.Writer) error {
 	}
 	md := o.fullReport(report.Markdown, sess.Dir())
 	if o.json {
-		doc := map[string]any{"plan": report.Plan, "results": report.Results, "report": md, "model": report.Model, "models_used": res.used, "costs": res.costs, "memory": rt.memory.All()}
-		if rt.leads != nil {
-			doc["leads"] = rt.leads.Leads()
-		}
-		if rt.cves != nil {
-			doc["cve"] = map[string]any{"advisories": rt.cves.Advisories(), "findings": rt.cves.Findings()}
-		}
-		if rt.dat != nil {
-			doc["dat"] = map[string]any{"variant": rt.dat.Variant, "mode": rt.dat.Mode(), "diagrams": rt.dat.Diagrams()}
-		}
-		if rt.tickets != nil {
-			doc["tickets"] = map[string]any{"ticket": rt.tickets.Main(), "related": rt.tickets.Related()}
-		}
-		if res.comment != "" {
-			doc["comment"] = res.comment
-		}
+		doc := rt.reportDoc(map[string]any{"plan": report.Plan, "results": report.Results, "report": md, "model": report.Model, "models_used": res.used, "costs": res.costs}, res.comment)
 		out, _ := json.MarshalIndent(doc, "", "  ")
 		if err := writeReport(w, o.output, append(out, '\n'), nil); err != nil {
 			return err
@@ -2431,6 +2418,26 @@ func cmdRun(ctx context.Context, o *options, args []string, w io.Writer) error {
 	}
 	writeRecap(o, rt.cfg, sess, len(sess.Turns), report.Markdown)
 	return runErr
+}
+
+func (rt *app) reportDoc(doc map[string]any, comment string) map[string]any {
+	doc["memory"] = rt.memory.All()
+	if rt.leads != nil {
+		doc["leads"] = rt.leads.Leads()
+	}
+	if rt.cves != nil {
+		doc["cve"] = map[string]any{"advisories": rt.cves.Advisories(), "findings": rt.cves.Findings()}
+	}
+	if rt.dat != nil {
+		doc["dat"] = map[string]any{"variant": rt.dat.Variant, "mode": rt.dat.Mode(), "diagrams": rt.dat.Diagrams()}
+	}
+	if rt.tickets != nil {
+		doc["tickets"] = map[string]any{"ticket": rt.tickets.Main(), "related": rt.tickets.Related()}
+	}
+	if comment != "" {
+		doc["comment"] = comment
+	}
+	return doc
 }
 
 func writeComment(orch *orchestrator.Orchestrator, md, dir string) string {
@@ -3017,7 +3024,13 @@ func cmdResynthesize(ctx context.Context, o *options, name string, w io.Writer) 
 		fmt.Fprintln(os.Stderr, i18n.T("cost.line", c.String()))
 	}
 	md = o.fullReport(md, sess.Dir())
-	if o.output != "" {
+	if o.json {
+		doc := rt.reportDoc(map[string]any{"results": results, "report": md, "model": model, "costs": rt.budget.Summary()}, comment)
+		out, _ := json.MarshalIndent(doc, "", "  ")
+		if err := writeReport(w, o.output, append(out, '\n'), nil); err != nil {
+			return err
+		}
+	} else if o.output != "" {
 		if err := os.WriteFile(o.output, []byte(md+"\n"), 0o644); err != nil {
 			return err
 		}
