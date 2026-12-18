@@ -127,6 +127,7 @@ type options struct {
 	diagramOnly  bool
 	exportTpl    string
 	exportMode   string
+	exportLabel  string
 }
 
 type app struct {
@@ -393,6 +394,7 @@ func newRoot() *cobra.Command {
 	exportCmd.Flags().StringVarP(&o.exportFmt, "format", "f", "", i18n.T("cli.flag.export_fmt"))
 	exportCmd.Flags().StringVar(&o.exportTpl, "export-template", "", i18n.T("cli.flag.export_template"))
 	exportCmd.Flags().StringVar(&o.exportMode, "mode", "", i18n.T("cli.flag.export_mode"))
+	exportCmd.Flags().StringVar(&o.exportLabel, "label", "", i18n.T("cli.flag.export_label"))
 
 	toolsCmd := &cobra.Command{
 		Use:   "tools",

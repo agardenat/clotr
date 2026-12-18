@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.116.0] - 2026-12-18
+- Ajout : `sovereign: true` sur un connecteur `mcp` ou `http` d'un template, template de document (`--export`) ou de schéma (`--dat`, `--diagram`) utilisable en session confidentielle.
+- Ajout : `clotr export --label`, type de document affiché sur la couverture à la place du libellé de `--mode`.
+
 ## [0.115.2] - 2026-12-16
 - Correction : `ssh_exec` d'une instance en `sudo: true`, commande commençant par `sudo -n` relancée en `sudo -S` avec le mot de passe du compte quand l'hôte l'exige.
 - Modification : description de `ssh_exec` en `sudo: true`, `sudo -n` en tête de la commande pour recevoir le mot de passe, pas dans un `sh -c`.

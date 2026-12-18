@@ -93,6 +93,7 @@ type DocumentInput struct {
 	Markdown string
 	Title    string
 	Mode     string
+	Label    string
 	Language string
 	Request  string
 	Ticket   string
@@ -132,6 +133,7 @@ func (d DocumentInput) value(params map[string]any) (starlark.Value, error) {
 		"markdown": starlark.String(d.Markdown),
 		"title":    starlark.String(d.Title),
 		"mode":     starlark.String(d.Mode),
+		"label":    starlark.String(d.Label),
 		"language": starlark.String(d.Language),
 		"request":  starlark.String(d.Request),
 		"ticket":   starlark.String(d.Ticket),

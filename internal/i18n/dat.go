@@ -20,7 +20,7 @@ var datMsgs = map[string]msg{
 	"dat.mode.diagram":          {"architecture diagram", "schéma d'architecture"},
 	"dat.no_renderer":           {"no diagram template (diagram.template): the document has no diagram", "aucun template de schéma (diagram.template) : le document n'aura pas de schéma"},
 	"dat.renderer_off":          {"diagram template unavailable: %v; the document has no diagram", "template de schéma indisponible : %v ; le document n'aura pas de schéma"},
-	"dat.renderer_confidential": {"confidential session: the diagram template %s sends the diagram to an external MCP server; no diagram", "session confidentielle : le template de schéma %s envoie le schéma à un serveur MCP externe ; pas de schéma"},
+	"dat.renderer_confidential": {"confidential session: the diagram template %s sends the diagram to an external server not declared sovereign; no diagram", "session confidentielle : le template de schéma %s envoie le schéma à un serveur externe non déclaré souverain ; pas de schéma"},
 	"dat.diagram_step":          {"architecture diagram", "schéma d'architecture"},
 	"dat.diagram_done":          {"diagram %s rendered", "schéma %s rendu"},
 	"dat.diagram_warnings":      {"diagram %s: %d warning(s), spec to fix", "schéma %s : %d avertissement(s), spec à corriger"},
@@ -30,7 +30,7 @@ var datMsgs = map[string]msg{
 	"diagram.not":               {"template %s is not of kind diagram", "le template %s n'est pas de kind diagram"},
 	"diagram.fn":                {"%s: function %s(…) missing", "%s : fonction %s(…) absente"},
 	"diagram.result":            {"%s: unexpected result: %v", "%s : résultat inattendu : %v"},
-	"export.template_external":  {"confidential session: the document template %s sends the report to an external MCP server", "session confidentielle : le template de document %s envoie le rapport à un serveur MCP externe"},
+	"export.template_external":  {"confidential session: the document template %s sends the report to an external server not declared sovereign", "session confidentielle : le template de document %s envoie le rapport à un serveur externe non déclaré souverain"},
 }
 
 var datReportMsgs = map[string]msg{

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -268,7 +269,7 @@ func TestExportReportAddsClientRecap(t *testing.T) {
 
 const modeDoc = `
 def render(doc):
-    body = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>%s</w:t></w:r></w:p></w:body></w:document>' % xml.escape(doc.mode)
+    body = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>%s</w:t></w:r></w:p></w:body></w:document>' % xml.escape(doc.mode + ("/" + doc.label if doc.label else ""))
     return zip.write({"[Content_Types].xml": "<Types/>", "word/document.xml": body})
 `
 
@@ -289,9 +290,13 @@ func TestCmdExportMode(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, c := range []struct{ mode, want string }{{"", "document"}, {"upgrade", "upgrade"}} {
-		out := filepath.Join(dir, "plan-"+c.want+".docx")
-		o := &options{config: filepath.Join(dir, "config.yaml"), output: out, exportMode: c.mode}
+	for i, c := range []struct{ mode, label, want string }{
+		{"", "", "document"},
+		{"upgrade", "", "upgrade"},
+		{"upgrade", " Note de présentation ", "upgrade/Note de présentation"},
+	} {
+		out := filepath.Join(dir, fmt.Sprintf("plan-%d.docx", i))
+		o := &options{config: filepath.Join(dir, "config.yaml"), output: out, exportMode: c.mode, exportLabel: c.label}
 		if err := cmdExport(t.Context(), o, filepath.Join(dir, "plan.md")); err != nil {
 			t.Fatalf("%s: %v", c.want, err)
 		}

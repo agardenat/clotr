@@ -356,6 +356,7 @@ func cmdExport(ctx context.Context, o *options, src string) error {
 			Markdown: text,
 			Title:    exportTitle(text, name),
 			Mode:     mode,
+			Label:    strings.TrimSpace(o.exportLabel),
 			Language: reportLanguage(o.langFlag, text),
 			Date:     time.Now().Format("2006-01-02"),
 		},

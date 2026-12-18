@@ -97,6 +97,30 @@ func (diagramCaller) CallTool(_ context.Context, _ string, _ map[string]any) (*M
 	return &MCPResult{Text: string(b), Data: b}, nil
 }
 
+func TestSovereignConnectorsNotExternal(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "d.star"), []byte("def render(spec, cloud):\n    return {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(dir, "d.yaml")
+	for y, want := range map[string]bool{
+		"name: d\nkind: diagram\nscript: d.star\nconnectors: {s: {driver: mcp, server: docs}, f: {driver: http, base_url: \"https://f.example.com\", methods: [GET]}}\n":                                   true,
+		"name: d\nkind: diagram\nscript: d.star\nconnectors: {s: {driver: mcp, server: docs, sovereign: true}, f: {driver: http, base_url: \"https://f.example.com\", methods: [GET]}}\n":                  true,
+		"name: d\nkind: diagram\nscript: d.star\nconnectors: {s: {driver: mcp, server: docs, sovereign: true}, f: {driver: http, base_url: \"https://f.example.com\", methods: [GET], sovereign: true}}\n": false,
+	} {
+		tpl, err := Parse([]byte(y), src)
+		if err != nil {
+			t.Fatalf("%q : %v", y, err)
+		}
+		if tpl.External() != want {
+			t.Fatalf("%q : External %v", y, !want)
+		}
+		if _, ok := tpl.Connectors["s"].Options["sovereign"]; ok {
+			t.Fatalf("%q : sovereign dans les options du driver", y)
+		}
+	}
+}
+
 func TestDiagramKindRejectsTools(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "d.star"), []byte("def render(spec, cloud):\n    return {}\n"), 0o600); err != nil {

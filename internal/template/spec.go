@@ -68,9 +68,10 @@ type Param struct {
 }
 
 type Connector struct {
-	Driver  string         `yaml:"driver"`
-	When    string         `yaml:"when"`
-	Options map[string]any `yaml:",inline"`
+	Driver    string         `yaml:"driver"`
+	When      string         `yaml:"when"`
+	Sovereign bool           `yaml:"sovereign"`
+	Options   map[string]any `yaml:",inline"`
 }
 
 type ToolSpec struct {
@@ -382,7 +383,7 @@ func (t *Template) Special() bool {
 
 func (t *Template) External() bool {
 	for _, c := range t.Connectors {
-		if c.Driver == "mcp" || c.Driver == "http" {
+		if (c.Driver == "mcp" || c.Driver == "http") && !c.Sovereign {
 			return true
 		}
 	}
