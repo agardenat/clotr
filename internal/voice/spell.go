@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 var (
@@ -491,5 +492,25 @@ func (sp speller) joined(segs []segment) string {
 
 func SpellIdentifiers(text, lang string, names map[string]bool) string {
 	sp := speller{fr: lang == "fr", names: names}
-	return identToken.ReplaceAllStringFunc(text, sp.token)
+	var b strings.Builder
+	last := 0
+	for _, m := range identToken.FindAllStringIndex(text, -1) {
+		tok := text[m[0]:m[1]]
+		b.WriteString(text[last:m[0]])
+		last = m[1]
+		if elided(tok, text[m[1]:]) {
+			b.WriteString(tok)
+			continue
+		}
+		b.WriteString(sp.token(tok))
+	}
+	b.WriteString(text[last:])
+	return b.String()
+}
+
+func elided(tok, rest string) bool {
+	if utf8.RuneCountInString(tok) != 1 || !unicode.IsLetter([]rune(tok)[0]) {
+		return false
+	}
+	return strings.HasPrefix(rest, "'") || strings.HasPrefix(rest, "’")
 }

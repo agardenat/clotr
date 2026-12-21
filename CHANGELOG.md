@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.117.1] - 2026-12-21
+- Correction : voix, élision en majuscule (`J'en`, `C'est`, `L'`, `D'`, `N'`) dite au lieu d'être épelée lettre par lettre.
+
 ## [0.117.0] - 2026-12-21
 - Ajout : voix en français, prononciation par défaut d'acronymes dits comme des mots et d'anglicismes du cloud, de l'infrastructure, de la data et des outils (`cluster`, `backup`, `load balancer`, `Prometheus`, `Cloudera`, `Cloudera exporter`…), complétée ou remplacée par `voice.pronounce`.
 

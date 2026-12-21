@@ -35,3 +35,19 @@ func TestPronounceable(t *testing.T) {
 		}
 	}
 }
+
+func TestSpellElision(t *testing.T) {
+	for in, want := range map[string]string{
+		"J'en ai pour vingt secondes.":                                "J'en ai pour vingt secondes.",
+		"C'est fait, D'accord, N'oublie pas, S'il, L'état, M'a, T'as": "C'est fait, D'accord, N'oublie pas, S'il, L'état, M'a, T'as",
+		"J’en ai.":                            "J’en ai.",
+		"L'API répond, le client A s'arrête.": "L'a pé i répond, le client a s'arrête.",
+	} {
+		if got := SpellIdentifiers(in, "fr", nil); got != want {
+			t.Errorf("%q : %q, attendu %q", in, got, want)
+		}
+	}
+	if got := SpellIdentifiers("I'm on node B.", "en", nil); got != "I'm on node B." {
+		t.Errorf("en : %q", got)
+	}
+}
