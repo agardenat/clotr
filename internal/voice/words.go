@@ -55,3 +55,10 @@ func Pronounce(extra map[string]string) Words {
 	maps.Copy(m, extra)
 	return NewWords(m)
 }
+
+func PronounceFrench(extra map[string]string) Words {
+	m := maps.Clone(DefaultFrench)
+	maps.Copy(m, DefaultPronounce)
+	maps.Copy(m, extra)
+	return NewWords(m)
+}

@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.117.0] - 2026-12-21
+- Ajout : voix en français, prononciation par défaut d'acronymes dits comme des mots et d'anglicismes du cloud, de l'infrastructure, de la data et des outils (`cluster`, `backup`, `load balancer`, `Prometheus`, `Cloudera`, `Cloudera exporter`…), complétée ou remplacée par `voice.pronounce`.
+
 ## [0.116.1] - 2026-12-18
 - Ajout : `clotr session --synthesize --json`, même document que `run --json` (résultats, rapport, CVE), et `--progress-json`.
 

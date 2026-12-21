@@ -28,6 +28,18 @@ func TestWords(t *testing.T) {
 	}
 }
 
+func TestDefaultFrench(t *testing.T) {
+	for k, v := range DefaultFrench {
+		if got := SpellIdentifiers(v, "fr", nil); got != v {
+			t.Errorf("%s : %q épelé en %q", k, v, got)
+		}
+	}
+	fr := PronounceFrench(map[string]string{"cluster": "clusteur"})
+	if got := fr.Apply("clotr lit le cluster RKE2, les backups du NAS et le Cloudera exporter."); got != "Clotair lit le clusteur RKE2, les bakeupes du nasse et le Claoudéra exporteur." {
+		t.Fatalf("liste française, surchargée par la conf : %q", got)
+	}
+}
+
 func fileOutput(t *testing.T) ([]string, string) {
 	if runtime.GOOS == "windows" {
 		t.Skip("lecteur simulé par sh")
@@ -112,7 +124,7 @@ func TestSayLanguages(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(got) != 2 || got[0] != "fr:The cleusteur has douze nodes." || got[1] != "en:The cluster has 12 nodes." {
+	if len(got) != 2 || got[0] != "fr:The cleusteur has douze naudes." || got[1] != "en:The cluster has 12 nodes." {
 		t.Fatalf("%q", got)
 	}
 }

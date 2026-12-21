@@ -15,9 +15,10 @@ import (
 )
 
 type unit struct {
-	svc   *Service
-	synth synth
-	words Words
+	svc    *Service
+	synth  synth
+	words  Words
+	french Words
 }
 
 type Speaker struct {
@@ -75,9 +76,10 @@ func (s *Speaker) current() *unit {
 		log = filepath.Join(s.logDir, name)
 	}
 	u := &unit{
-		svc:   &Service{URL: svc.URL, Command: svc.Command, Ready: svc.ReadyTimeout.Duration, Idle: svc.IdleTimeout.Duration, Log: log},
-		synth: synth{svc: svc, hc: &http.Client{Transport: tr}},
-		words: Pronounce(pron),
+		svc:    &Service{URL: svc.URL, Command: svc.Command, Ready: svc.ReadyTimeout.Duration, Idle: svc.IdleTimeout.Duration, Log: log},
+		synth:  synth{svc: svc, hc: &http.Client{Transport: tr}},
+		words:  Pronounce(pron),
+		french: PronounceFrench(pron),
 	}
 	s.units[key] = u
 	return u
@@ -102,7 +104,11 @@ func (s *Speaker) Text(text string) string {
 
 func (s *Speaker) text(u *unit, text string) string {
 	lang := s.lang()
-	text = u.words.Apply(report.Spoken(text))
+	words := u.words
+	if lang == "fr" {
+		words = u.french
+	}
+	text = words.Apply(report.Spoken(text))
 	text = SpellIdentifiers(text, lang, s.names)
 	if lang == "fr" {
 		text = SpellNumbers(text)
