@@ -51,3 +51,18 @@ func TestSpellElision(t *testing.T) {
 		t.Errorf("en : %q", got)
 	}
 }
+
+func TestSpellMixedAcronym(t *testing.T) {
+	for in, want := range map[string]string{
+		"le code IaC":      "le code i a cé",
+		"les capteurs IoT": "les capteurs i o té",
+		"la QoS":           "la ku o èsse",
+		"le Data":          "le Data",
+		"une PoC":          "une pé o cé",
+		"les APIs":         "les a pé i",
+	} {
+		if got := SpellIdentifiers(in, "fr", nil); got != want {
+			t.Errorf("%q : %q, attendu %q", in, got, want)
+		}
+	}
+}

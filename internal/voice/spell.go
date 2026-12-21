@@ -441,6 +441,9 @@ func (sp speller) word(tok string, segs []segment) string {
 	case digits:
 		return sp.joined(segs)
 	}
+	if mixedAcronym(tok) {
+		return sp.letters(tok)
+	}
 	if len(segs) == 1 {
 		s := segs[0]
 		if w, ok := sp.spokenName(s.text); ok {
@@ -480,6 +483,26 @@ func (sp speller) word(tok string, segs []segment) string {
 		}
 	}
 	return strings.Join(out, " ")
+}
+
+func mixedAcronym(s string) bool {
+	r := []rune(s)
+	if len(r) < 3 || len(r) > 4 || !unicode.IsUpper(r[0]) {
+		return false
+	}
+	if _, plural := capsPlural(s); plural {
+		return false
+	}
+	up := 0
+	for _, c := range r {
+		if !unicode.IsLetter(c) {
+			return false
+		}
+		if unicode.IsUpper(c) {
+			up++
+		}
+	}
+	return up >= 2 && up < len(r)
 }
 
 func (sp speller) joined(segs []segment) string {
