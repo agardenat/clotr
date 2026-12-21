@@ -251,6 +251,7 @@ var DefaultFrench = map[string]string{
 	"Secret Server": "Sicrète seurveur",
 	"MongoDB":       "Mongo dé bé",
 	"MariaDB":       "Maria dé bé",
+	"Puppet":        "Pupète",
 	"Redis":         "Rédisse",
 	"SQL Server":    "èss ku èl seurveur",
 	"VMware":        "Vé èm ouère",

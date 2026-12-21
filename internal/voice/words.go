@@ -9,6 +9,11 @@ import (
 
 var DefaultPronounce = map[string]string{"clotr": "Clotair"}
 
+var (
+	verbAfter  = regexp.MustCompile(`^-(?:moi|toi|le|la|les|lui|nous|vous|leur|en|y)(?:$|[^\p{L}\p{N}])`)
+	verbBefore = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(?:je|tu|me|te|ne)\s+$`)
+)
+
 type Words struct {
 	rules []rule
 }
@@ -32,20 +37,36 @@ func NewWords(m map[string]string) Words {
 			continue
 		}
 		re := regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}])` + regexp.QuoteMeta(k) + `($|[^\p{L}\p{N}])`)
-		w.rules = append(w.rules, rule{re, strings.ReplaceAll(m[k], "$", "$$")})
+		w.rules = append(w.rules, rule{re, m[k]})
 	}
 	return w
 }
 
 func (w Words) Apply(s string) string {
 	for _, r := range w.rules {
-		for range 8 {
-			next := r.re.ReplaceAllString(s, "${1}"+r.out+"${2}")
-			if next == s {
-				break
+		s = r.apply(s)
+	}
+	return s
+}
+
+func (r rule) apply(s string) string {
+	for range 8 {
+		var b strings.Builder
+		last, changed := 0, false
+		for _, m := range r.re.FindAllStringSubmatchIndex(s, -1) {
+			start, end := m[3], m[4]
+			if verbAfter.MatchString(s[end:]) || verbBefore.MatchString(s[:start]) {
+				continue
 			}
-			s = next
+			b.WriteString(s[last:start])
+			b.WriteString(r.out)
+			last, changed = end, true
 		}
+		if !changed {
+			return s
+		}
+		b.WriteString(s[last:])
+		s = b.String()
 	}
 	return s
 }

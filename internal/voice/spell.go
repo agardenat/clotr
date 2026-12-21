@@ -24,8 +24,8 @@ var (
 
 	frLetters = map[rune]string{
 		'a': "a", 'b': "bé", 'c': "cé", 'd': "dé", 'e': "eu", 'f': "èf", 'g': "gé", 'h': "ache", 'i': "i",
-		'j': "ji", 'k': "ka", 'l': "èl", 'm': "èm", 'n': "èn", 'o': "o", 'p': "pé", 'q': "ku", 'r': "èr",
-		's': "èss", 't': "té", 'u': "u", 'v': "vé", 'w': "double vé", 'x': "ix", 'y': "i grec", 'z': "zèd",
+		'j': "ji", 'k': "ka", 'l': "èl", 'm': "ème", 'n': "ènne", 'o': "o", 'p': "pé", 'q': "ku", 'r': "èr",
+		's': "èsse", 't': "té", 'u': "u", 'v': "vé", 'w': "double vé", 'x': "ix", 'y': "i grec", 'z': "zèd",
 	}
 
 	wordAcronyms = map[string]bool{"YARN": true, "RAM": true, "NAT": true, "RAID": true, "JSON": true, "YAML": true, "SAML": true}

@@ -5,13 +5,13 @@ import "testing"
 func TestSpellIdentifiers(t *testing.T) {
 	names := map[string]bool{"acme": true, "zt": true, "kwx": true, "borealis": true}
 	for in, want := range map[string]string{
-		"Le client ABC sur srvbdgkt01.":                                                   "Le client a bé cé sur èss èr vé bé dé gé ka té zéro un.",
-		"Nœud web-k8s-worker-012c7a45 plein":                                              "Nœud web ka huit èss worker zéro douze cé sept a quarante-cinq plein",
-		"hôte vpc-zqxkwvb.lan":                                                            "hôte vé pé cé zèd ku ix ka double vé vé bé point èl a èn",
+		"Le client ABC sur srvbdgkt01.":                                                   "Le client a bé cé sur èsse èr vé bé dé gé ka té zéro un.",
+		"Nœud web-k8s-worker-012c7a45 plein":                                              "Nœud web ka huit èsse worker zéro douze cé sept a quarante-cinq plein",
+		"hôte vpc-zqxkwvb.lan":                                                            "hôte vé pé cé zèd ku ix ka double vé vé bé point èl a ènne",
 		"ticket TKT-100090738, CVE-2025-12345":                                            "ticket té ka té cent zéro quatre-vingt-dix sept cent trente-huit, cé vé eu deux mille vingt-cinq douze mille trois cent quarante-cinq",
-		"les VMs, l'API, NVMe, PostgreSQL, RKE2":                                          "les vé èm, l'a pé i, èn vé èm eu, Postgre èss ku èl, èr ka eu deux",
-		"via ssh, client zt, client kwx, client acme":                                     "via èss èss ache, client zèd té, client ka double vé ix, client acme",
-		"ACME, BOREALIS, Borealis, vm-ACME, k8s-borealis, ZT":                             "Acme, Borealis, Borealis, vé èm Acme, ka huit èss Borealis, zèd té",
+		"les VMs, l'API, NVMe, PostgreSQL, RKE2":                                          "les vé ème, l'a pé i, ènne vé ème eu, Postgre èsse ku èl, èr ka eu deux",
+		"via ssh, client zt, client kwx, client acme":                                     "via èsse èsse ache, client zèd té, client ka double vé ix, client acme",
+		"ACME, BOREALIS, Borealis, vm-ACME, k8s-borealis, ZT":                             "Acme, Borealis, Borealis, vé ème Acme, ka huit èsse Borealis, zèd té",
 		"YARN, JSON, KERBEROS, OAuth, Kubernetes":                                         "YARN, JSON, KERBEROS, OAuth, Kubernetes",
 		"peut-être, c'est-à-dire, sous-réseau, post-mortem, flux-system, worker-12, 1.32": "peut-être, c'est-à-dire, sous-réseau, post-mortem, flux-system, worker-12, 1.32",
 		"30s, 200ms, 5Go, 2d, 1h, 14h30, 3x":                                              "30 secondes, 200 millisecondes, 5 gigaoctets, 2 jours, 1:00, 14:30, 3 fois",

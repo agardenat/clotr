@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.117.2] - 2026-12-21
+- Correction : voix, lettres N, S et M épelées « ènne », « èsse », « ème » (`VPN` n'est plus entendu « VP1 », `SSL` plus « SSSL »).
+- Correction : voix, mot à prononcer laissé tel quel quand il est employé comme verbe (`redis-moi`, `tu me redis`).
+- Ajout : voix en français, prononciation de `Puppet`.
+
 ## [0.117.1] - 2026-12-21
 - Correction : voix, élision en majuscule (`J'en`, `C'est`, `L'`, `D'`, `N'`) dite au lieu d'être épelée lettre par lettre.
 
