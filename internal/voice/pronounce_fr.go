@@ -253,7 +253,7 @@ var DefaultFrench = map[string]string{
 	"MongoDB":       "Mongo dé bé",
 	"MariaDB":       "Maria dé bé",
 	"VoIP":          "voïpe",
-	"Puppet":        "Pupète",
+	"Puppet":        "Peupaite",
 	"Redis":         "Rédisse",
 	"SQL Server":    "èsse ku èl seurveur",
 	"VMware":        "Vé ème ouère",

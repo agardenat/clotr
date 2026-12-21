@@ -11,7 +11,7 @@ func TestWordsVerb(t *testing.T) {
 		"le Redis de prod":  "le Rédisse de prod",
 		"Redis-cluster":     "Rédisse-cleusteur",
 		"le code IaC":       "le code i a cé",
-		"l'agent Puppet":    "l'agent Pupète",
+		"l'agent Puppet":    "l'agent Peupaite",
 	} {
 		if got := w.Apply(in); got != want {
 			t.Errorf("%q : %q, attendu %q", in, got, want)

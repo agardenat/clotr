@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.117.4] - 2026-12-21
+- Correction : voix, `Puppet` dit « peu-pète » et non « pu-pète ».
+
 ## [0.117.3] - 2026-12-21
 - Correction : voix, sigle court en casse mixte épelé (`IaC`, `IoT`, `QoS`, `PoC`) au lieu d'être lu comme un mot.
 - Ajout : voix en français, prononciation de `IaC` et `VoIP` ; S et M alignés sur « èsse » et « ème » dans `IaaS`, `NoSQL`, `MySQL`, `SQL Server`, `MLOps`, `VMware`.
