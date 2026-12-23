@@ -80,6 +80,7 @@ type Config struct {
 	Language     string                `yaml:"language"`
 	UILang       string                `yaml:"ui_language"`
 	WebSearch    WebSearch             `yaml:"web_search"`
+	ExecReview   ExecReview            `yaml:"exec_review"`
 	Export       ReportExport          `yaml:"report_export"`
 	Diagram      DiagramConf           `yaml:"diagram"`
 	Vault        VaultConf             `yaml:"vault"`
@@ -132,6 +133,13 @@ type WebSearch struct {
 	MCP    string `yaml:"mcp"`
 	Model  string `yaml:"model"`
 	API    string `yaml:"api"`
+}
+
+var requestKeys = []string{"model", "messages", "tools", "temperature", "max_tokens", "reasoning_effort", "stream", "stream_options"}
+
+type ExecReview struct {
+	Model   string   `yaml:"model"`
+	Timeout Duration `yaml:"timeout"`
 }
 
 func ValidWebPolicy(p string) bool {
@@ -277,6 +285,7 @@ type Client struct {
 	Access     string            `yaml:"access"`
 	Compliance string            `yaml:"compliance"`
 	WebSearch  string            `yaml:"web_search"`
+	ExecReview string            `yaml:"exec_review"`
 	CVESources []string          `yaml:"cve_sources"`
 	Params     map[string]any    `yaml:"params"`
 	Tunnel     *Tunnel           `yaml:"tunnel"`
@@ -425,6 +434,10 @@ type Provider struct {
 	PersistentRetry      bool              `yaml:"persistent_retry"`
 	ModelInfo            bool              `yaml:"model_info"`
 	Headers              map[string]string `yaml:"headers"`
+	WebOffHeaders        map[string]string `yaml:"web_off_headers"`
+	WebOffParams         map[string]any    `yaml:"web_off_params"`
+	InjectionHeader      string            `yaml:"injection_header"`
+	InjectionReasoning   string            `yaml:"injection_reasoning"`
 }
 
 type Budget struct {
@@ -869,6 +882,9 @@ func (c *Config) applyDefaults() {
 	if c.WebSearch.Policy == "" {
 		c.WebSearch.Policy = "ask"
 	}
+	if c.ExecReview.Model != "" && c.ExecReview.Timeout.Duration == 0 {
+		c.ExecReview.Timeout.Duration = 20 * time.Second
+	}
 	if c.Catalog.CacheTTL.Duration <= 0 {
 		c.Catalog.CacheTTL.Duration = time.Hour
 	}
@@ -972,6 +988,16 @@ func (c *Config) validate() error {
 		}
 		if u, err := url.Parse(p.BaseURL); err != nil || u.Scheme == "" || u.Host == "" {
 			fail(i18n.T("config.base_url", i, p.BaseURL))
+		}
+		if p.InjectionReasoning != "" {
+			if _, err := regexp.Compile(p.InjectionReasoning); err != nil {
+				fail(i18n.T("config.injection_reasoning", p.Name, err))
+			}
+		}
+		for k := range p.WebOffParams {
+			if slices.Contains(requestKeys, k) {
+				fail(i18n.T("config.web_off_param", p.Name, k))
+			}
 		}
 	}
 	for i, p := range c.Profiles {
@@ -1081,6 +1107,15 @@ func (c *Config) validate() error {
 	} else if c.WebSearch.API != "" {
 		fail(i18n.T("config.web_api_model"))
 	}
+	if c.ExecReview.Model != "" {
+		prov, id, ok := strings.Cut(c.ExecReview.Model, "/")
+		if _, known := c.Provider(prov); !ok || id == "" || !known {
+			fail(i18n.T("config.review_model", c.ExecReview.Model))
+		}
+	}
+	if c.ExecReview.Timeout.Duration < 0 {
+		fail(i18n.T("config.review_timeout"))
+	}
 	for _, name := range c.CVE.Sources {
 		if !sources.Known(name) {
 			fail(i18n.T("config.cve_source", name, strings.Join(sources.Distros, ", ")))
@@ -1184,6 +1219,9 @@ func (c *Config) validate() error {
 		}
 		if cl.WebSearch != "" && !ValidWebPolicy(cl.WebSearch) {
 			fail(i18n.T("config.client_web", cl.Name, cl.WebSearch))
+		}
+		if cl.ExecReview != "" && cl.ExecReview != "off" {
+			fail(i18n.T("config.client_review", cl.Name, cl.ExecReview))
 		}
 		for _, name := range cl.CVESources {
 			if !sources.Known(name) {

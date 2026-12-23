@@ -69,6 +69,7 @@ type Runner struct {
 	Backoff         time.Duration
 	Budget          *budget.Tracker
 	Boundary        Boundary
+	WebOff          bool
 	down            sync.Map
 	inflight        sync.Map
 	concluding      atomic.Bool
@@ -610,8 +611,17 @@ func (s *session) chat(ctx context.Context, step int, req llm.Request) (*llm.Res
 						names = append(names, tc.Function.Name)
 					}
 					rec["tool_calls"] = names
+					if resp.Injection != "" {
+						rec["injection"] = resp.Injection
+					}
 				}
 				r.Audit.Log("llm_call", rec)
+				if err == nil && resp.Injection != "" {
+					r.Audit.Log("provider_tool_injection", map[string]any{"task": s.spec.TaskID, "role": s.spec.Role, "model": m.Ref(), "step": step, "detail": resp.Injection, "web_off": r.WebOff})
+					if r.WebOff {
+						r.Events.Emit(progress.Event{Task: s.spec.TaskID, Kind: "notice", Model: m.Ref(), Detail: i18n.T("llm.injection_web_off", m.Ref(), resp.Injection)})
+					}
+				}
 				if err == nil {
 					if !m.Sovereign {
 						resp.Choices[0].Message = r.boundary().Inbound(m, resp.Choices[0].Message)

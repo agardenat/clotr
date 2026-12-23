@@ -15,6 +15,7 @@ var runtimeMsgs = map[string]msg{
 	"llm.request_timeout":     {"request_timeout exceeded", "request_timeout dépassé"},
 	"llm.invalid_response":    {"invalid response: %w", "réponse invalide : %w"},
 	"llm.no_choices":          {"response without choices", "réponse sans choices"},
+	"llm.injection_web_off":   {"%s: the provider injected a tool although web search is off for this run (%s); this answer may rely on a search outside clotr's traces", "%s : le fournisseur a injecté un outil alors que la recherche web est coupée pour ce run (%s) ; cette réponse peut s'appuyer sur une recherche hors des traces de clotr"},
 	"llm.idle":                {"no data received for %s: %w", "aucune donnée reçue depuis %s : %w"},
 	"llm.invalid_stream":      {"invalid stream: %w", "flux invalide : %w"},
 	"llm.empty_stream":        {"empty stream", "flux vide"},

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.118.0] - 2026-12-23
+- Ajout : `exec_review`, modèle relecteur des commandes non reconnues en lecture seule (`allow` exécute, `deny` refuse avec le motif, `ask` garde la question ou la mise en attente), audit `exec_review` et `exec_decision` (`review`, `review_model`, `review_reason`), `exec_review: off` par client.
+- Ajout : `providers[].web_off_headers` et `web_off_params`, envoyés quand la recherche web du run est coupée.
+- Ajout : `providers[].injection_header` et `injection_reasoning`, détection d'un outil injecté par le fournisseur, audit `provider_tool_injection`, avertissement si le web est coupé.
+- Modification : reasoning des réponses sans flux compté dans `llm_call` (`reasoning_chars`).
+
 ## [0.117.4] - 2026-12-21
 - Correction : voix, `Puppet` dit « peu-pète » et non « pu-pète ».
 

@@ -311,3 +311,56 @@ func TestReasoningEffortInBody(t *testing.T) {
 		t.Fatalf("sans réglage: %+v", bodies[1])
 	}
 }
+
+func TestWebOffAndInjection(t *testing.T) {
+	var hdr string
+	var body map[string]any
+	stream := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hdr = r.Header.Get("x-auto-tools")
+		body = nil
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if r.URL.Query().Get("marker") != "" || body["model"] == "marked" {
+			w.Header().Set("x-tools-injected", "web_search")
+		}
+		if stream {
+			sse(w,
+				`{"choices":[{"delta":{"role":"assistant","reasoning_content":"Je lance une recherche "}}]}`,
+				`{"choices":[{"delta":{"reasoning_content":"[auto-tool: web_search] nginx"}}]}`,
+				`{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}`,
+				`[DONE]`)
+			return
+		}
+		w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ok","reasoning_content":"rien à signaler"}}]}`))
+	}))
+	defer srv.Close()
+	cfg, err := config.Parse([]byte("providers:\n  - name: p\n    base_url: " + srv.URL + "\n    stream: false\n    web_off_headers: {x-auto-tools: \"off\"}\n    web_off_params: {auto_tools: false, model: ignored}\n    injection_header: x-tools-injected\n    injection_reasoning: '\\[auto-tool: [a-z_]+\\]'\n  - name: s\n    base_url: " + srv.URL + "\n    injection_reasoning: '\\[auto-tool: [a-z_]+\\]'\n"))
+	if err == nil {
+		t.Fatal("web_off_params.model accepté")
+	}
+	cfg, err = config.Parse([]byte("providers:\n  - name: p\n    base_url: " + srv.URL + "\n    stream: false\n    web_off_headers: {x-auto-tools: \"off\"}\n    web_off_params: {auto_tools: false}\n    injection_header: x-tools-injected\n    injection_reasoning: '\\[auto-tool: [a-z_]+\\]'\n  - name: s\n    base_url: " + srv.URL + "\n    injection_reasoning: '\\[auto-tool: [a-z_]+\\]'\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := NewPool(cfg, srv.Client())
+	resp, err := pool.Chat(context.Background(), "p", Request{Model: "m"})
+	if err != nil || hdr != "" || body["auto_tools"] != nil || resp.Injection != "" || resp.ReasoningChars == 0 {
+		t.Fatalf("web actif : en-tête %q, corps %v, injection %q, %v", hdr, body, resp.Injection, err)
+	}
+	pool.SetWebOff(true)
+	resp, err = pool.Chat(context.Background(), "p", Request{Model: "marked"})
+	if err != nil || hdr != "off" || body["auto_tools"] != false || body["model"] != "marked" {
+		t.Fatalf("web coupé : en-tête %q, corps %v, %v", hdr, body, err)
+	}
+	if resp.Injection != "x-tools-injected: web_search" {
+		t.Fatalf("marqueur d'en-tête : %q", resp.Injection)
+	}
+	stream = true
+	resp, err = pool.Chat(context.Background(), "s", Request{Model: "m"})
+	if err != nil || !strings.Contains(resp.Injection, "[auto-tool: web_search] nginx") || !strings.HasPrefix(resp.Injection, "reasoning: ") {
+		t.Fatalf("marqueur du reasoning : %q %v", resp.Injection, err)
+	}
+	if _, err := config.Parse([]byte("providers:\n  - {name: p, base_url: " + srv.URL + ", injection_reasoning: '['}\n")); err == nil {
+		t.Fatal("regex invalide acceptée")
+	}
+}

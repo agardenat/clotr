@@ -232,10 +232,14 @@ func (in *Instance) commandsDesc() string {
 	if len(src.Deny) > 0 {
 		s += " Refusées : " + strings.Join(src.Deny, " ; ") + "."
 	}
-	if in.Confirm == nil && in.Pending != nil {
-		return s + " Run sans terminal : toute autre commande non reconnue en lecture seule n'est pas exécutée, elle est mise en attente de validation par l'utilisateur après le run. Préfère les commandes de lecture reconnues (programmes de consultation et leurs options d'affichage, sans écriture de fichier, sans suivi sans fin, sans variable d'environnement modifiée) ; jamais de modification."
+	review := ""
+	if in.Review != nil {
+		review = " Avant toute question, un relecteur automatique juge la commande au regard de la demande et peut la refuser : ne la redemande pas après un refus."
 	}
-	return s + " Toute autre commande est soumise à l'utilisateur, qui peut la refuser : ne demander que des commandes sans effet de bord (versions, inventaire de paquets, état), jamais de modification."
+	if in.Confirm == nil && in.Pending != nil {
+		return s + review + " Run sans terminal : toute autre commande non reconnue en lecture seule n'est pas exécutée, elle est mise en attente de validation par l'utilisateur après le run. Préfère les commandes de lecture reconnues (programmes de consultation et leurs options d'affichage, sans écriture de fichier, sans suivi sans fin, sans variable d'environnement modifiée) ; jamais de modification."
+	}
+	return s + review + " Toute autre commande est soumise à l'utilisateur, qui peut la refuser : ne demander que des commandes sans effet de bord (versions, inventaire de paquets, état), jamais de modification."
 }
 
 func (in *Instance) approvals() *access.Approvals {
@@ -251,7 +255,7 @@ func (in *Instance) authorizeCommand(ctx context.Context, where string, argv []s
 	if err := access.CheckArgv(argv); err != nil {
 		return err
 	}
-	return in.authorize(ctx, where, argv, access.Display(argv), in.commands.Check(argv), func(trusted []string) error {
+	return in.authorize(ctx, where, argv, access.Display(argv), "sh", in.commands.Check(argv), func(trusted []string) error {
 		return access.ReadOnlyAllowing(argv, trusted, in.commands)
 	})
 }
@@ -261,12 +265,24 @@ func (in *Instance) authorizePowerShell(ctx context.Context, where, script strin
 	if err := access.CheckArgv(argv); err != nil {
 		return err
 	}
-	return in.authorize(ctx, where, argv, script, access.CheckPowerShell(script, in.commands), func([]string) error {
+	return in.authorize(ctx, where, argv, script, "powershell", access.CheckPowerShell(script, in.commands), func([]string) error {
 		return access.PowerShellReadOnly(script, in.commands)
 	})
 }
 
-func (in *Instance) authorize(ctx context.Context, where string, argv []string, shown string, decision access.Decision, readOnly func(trusted []string) error) error {
+func (in *Instance) review(ctx context.Context, where, shown, shell string, roErr error) (access.Review, error) {
+	level := in.Access()
+	if g, ok := ctx.Value(grantKey{}).(access.Level); ok && g > level {
+		level = g
+	}
+	req := access.ReviewRequest{Instance: in.Name, Client: in.Client, Level: level.String(), Mode: in.Mode, Task: tools.CallerFrom(ctx).Task, Where: where, Shell: shell, Command: shown, NotReadOnly: roErr.Error()}
+	if in.T != nil {
+		req.Template = in.T.Name
+	}
+	return in.Review(ctx, req)
+}
+
+func (in *Instance) authorize(ctx context.Context, where string, argv []string, shown, shell string, decision access.Decision, readOnly func(trusted []string) error) error {
 	f := map[string]any{"where": where, "argv": argv}
 	switch decision {
 	case access.Allowed:
@@ -318,8 +334,31 @@ func (in *Instance) authorize(ctx context.Context, where string, argv []string, 
 		in.audit("exec_decision", f)
 		return i18n.E("tpl.exec.unanswered", shown)
 	}
+	reason := roErr.Error()
+	if in.Review != nil {
+		rv, err := in.review(ctx, where, shown, shell, roErr)
+		if err != nil {
+			f["review_error"] = err.Error()
+		} else {
+			f["review"], f["review_model"], f["review_reason"] = rv.Decision.ReviewName(), rv.Model, rv.Reason
+			switch rv.Decision {
+			case access.Allowed:
+				f["decision"] = "reviewed_allow"
+				in.audit("exec_decision", f)
+				if in.Notice != nil {
+					in.Notice(tools.CallerFrom(ctx).Task, i18n.T("exec.review_allowed", in.Name, where, in.highlight(shown), rv.Model, rv.Reason))
+				}
+				return nil
+			case access.Denied:
+				f["decision"] = "reviewed_deny"
+				in.audit("exec_decision", f)
+				return i18n.E("tpl.exec.review_denied", shown, rv.Model, rv.Reason)
+			}
+			reason = i18n.T("exec.review_ask", roErr, rv.Model, rv.Reason)
+		}
+	}
 	if in.Confirm == nil && in.Pending != nil {
-		it, _ := in.defer_(ctx, pending.Item{Kind: pending.KindExec, Where: where, Argv: argv, Level: access.Exec.String(), Reason: roErr.Error()})
+		it, _ := in.defer_(ctx, pending.Item{Kind: pending.KindExec, Where: where, Argv: argv, Level: access.Exec.String(), Reason: reason})
 		f["decision"], f["pending"] = "deferred", it.ID
 		in.audit("exec_decision", f)
 		return i18n.E("tpl.exec.deferred", shown, roErr)
@@ -329,7 +368,7 @@ func (in *Instance) authorize(ctx context.Context, where string, argv []string, 
 		in.audit("exec_decision", f)
 		return i18n.E("tpl.exec.no_confirm", shown, roErr)
 	}
-	ans, err := in.Confirm(ctx, i18n.T("exec.ask", in.Name, where, in.highlight(shown), roErr))
+	ans, err := in.Confirm(ctx, i18n.T("exec.ask", in.Name, where, in.highlight(shown), reason))
 	if errors.Is(err, access.ErrNoAnswer) {
 		approvals.MarkUnanswered(key)
 		f["decision"] = "unanswered"

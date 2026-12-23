@@ -113,6 +113,7 @@ func cmdCVE(ctx context.Context, o *options, args []string, w io.Writer) error {
 			warn(i18n.T("cli.cve.no_web"))
 		}
 	}
+	rt.setWebOff(!o.webAllowed)
 	result := rt.orchestrator(events, rt.registry, "").Advisories(ctx, request)
 	events.Close()
 

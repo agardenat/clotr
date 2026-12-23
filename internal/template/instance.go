@@ -100,6 +100,7 @@ type Instance struct {
 	Activating func()
 	Confirm    func(ctx context.Context, question string) (access.Answer, error)
 	Trusted    func() []string
+	Review     func(ctx context.Context, req access.ReviewRequest) (access.Review, error)
 	Approvals  *access.Approvals
 	Pending    *pending.Store
 	Highlight  func(string) string

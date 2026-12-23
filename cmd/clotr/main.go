@@ -150,6 +150,7 @@ type app struct {
 	baseEnv      []string
 	instanceEnv  map[string][]string
 	webTools     []string
+	webOff       bool
 	evidence     *evidence.Store
 	leads        *lead.Store
 	cves         *cve.Store
@@ -902,6 +903,7 @@ func setup(ctx context.Context, o *options, withAudit bool) (*app, error) {
 		}
 	}
 	rt.pool = llm.NewPool(cfg, &http.Client{})
+	rt.setWebOff(!o.webAllowed)
 	rt.lang = o.lang
 	rt.budget = budget.NewTracker(cfg)
 	statuses := budget.FetchAll(ctx, &http.Client{Timeout: 15 * time.Second}, cfg)
@@ -1053,6 +1055,11 @@ func setup(ctx context.Context, o *options, withAudit bool) (*app, error) {
 	return rt, nil
 }
 
+func (rt *app) setWebOff(off bool) {
+	rt.webOff = off
+	rt.pool.SetWebOff(off)
+}
+
 func (rt *app) addModelWeb(ref string, warn func(string)) string {
 	prov, model, _ := strings.Cut(ref, "/")
 	p, _ := rt.cfg.Provider(prov)
@@ -1119,6 +1126,7 @@ func (rt *app) setupInstances(ctx context.Context, o *options, filter toolFilter
 		rt.closers = append(rt.closers, in.Close)
 	}
 	approvals := access.NewApprovals()
+	reviewer := rt.newExecReviewer(o, warn)
 	for _, ic := range active {
 		t, ok := set.Get(ic.Template)
 		if !ok {
@@ -1137,6 +1145,7 @@ func (rt *app) setupInstances(ctx context.Context, o *options, filter toolFilter
 				in.Confirm = confirmWithin(cfg.Limits.ConfirmTimeout.Duration)
 			}
 			in.Approvals = approvals
+			in.Review = reviewer.forInstance(ic)
 			in.Highlight = progress.Command
 			if l, ok := o.ceilings[in.Name]; ok {
 				in.RaiseCeiling(l)

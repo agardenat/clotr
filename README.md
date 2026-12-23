@@ -69,6 +69,8 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 - `secrets` : sources de secrets globales, instances de templates `kind: secrets` chargées à chaque démarrage.
 - `mcp` : serveurs MCP (stdio, HTTP, SSE, OAuth, passerelle `servers`).
 - `voice` : serveur de voix (`tts` : `api`, `url`, `command`, `voice`, `model`, `ready_timeout`, `idle_timeout` : arrêt du serveur lancé par clotr après inactivité, défaut 1 min), lecteur audio (`output`), prononciation (`pronounce`), serveur et prononciation par langue (`languages.<fr|en>`), prénom dit dans la salutation (`name`, sinon premier mot du nom complet du compte).
+- `providers[].web_off_headers`, `web_off_params` : en-têtes et paramètres envoyés quand la recherche web du run est coupée ; `injection_header`, `injection_reasoning` : marqueur d'outil injecté par le fournisseur, audité (`provider_tool_injection`), signalé si le web est coupé.
+- `exec_review` : modèle relecteur des commandes non reconnues (`model`, `timeout`) ; `exec_review: off` par client.
 - `web_search`, `report_export`, `diagram`, `report_models`, `tickets`, `cve`, `compliance`, `startup`, `min_version`.
 
 ## Commandes
@@ -197,6 +199,7 @@ Le workflow `release` publie la release GitHub (notes = section du CHANGELOG) et
 
 - Niveaux `read`, `exec`, `create` par client ou par `--access`.
 - `exec` : motifs `commands`, analyse de lecture seule, confirmation sur le terminal.
+- `exec_review` : après l'analyse de lecture seule, avis du modèle relecteur (`allow` exécute, `deny` refuse, `ask` garde la question ou la mise en attente) ; `commands.deny` et niveau d'accès inchangés, repli sur la question en cas d'erreur, fournisseur souverain exigé pour les données confidentielles.
 - Sans terminal : commande non reconnue mise en attente (`pending.json`, section du rapport), reprise par `run -s <session> --pending`.
 - `create` : ressources éphémères suivies et supprimées en fin de tour.
 - `ssh_paths` autorisés et interdits, valeurs sensibles masquées.

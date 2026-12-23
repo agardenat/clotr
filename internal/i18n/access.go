@@ -87,5 +87,13 @@ var accessMsgs = map[string]msg{
 	"tpl.escalate.unconfirmed":    {"%s not authorized: %v", "%s non autorisé : %v"},
 	"tpl.escalate.refused":        {"%s refused by the user: it requires access level %s, instance %s is at %s", "%s refusé par l'utilisateur : il exige le niveau d'accès %s, l'instance %s est en %s"},
 	"tpl.arg.list":                {"%s: list expected, got %s", "%s : liste attendue, %s reçu"},
+	"access.review_format":        {"reviewer answer is not a JSON object: %q", "réponse du relecteur hors format JSON : %q"},
+	"access.review_decision":      {"unknown reviewer decision %q (allow, deny, ask)", "décision du relecteur %q inconnue (allow, deny, ask)"},
+	"access.review_empty":         {"empty reviewer answer", "réponse du relecteur vide"},
+	"exec.review_allowed":         {"instance %s, %s: %s run, approved by %s: %s", "instance %s, %s : %s exécutée, validée par %s : %s"},
+	"exec.review_ask":             {"%v; reviewer %s: %s", "%v ; relecteur %s : %s"},
+	"tpl.exec.review_denied":      {"command %s refused by the command reviewer %s: %s. Do not ask for it again; use read-only commands", "commande %s refusée par le relecteur de commandes %s : %s. Ne la redemande pas ; utilise des commandes de lecture"},
+	"cli.warn.review_down":        {"command reviewer %s off for this run, questions asked as before: %v", "relecteur de commandes %s coupé pour ce run, questions posées comme avant : %v"},
+	"cli.warn.review_sovereign":   {"command reviewer %s off for instance %s: confidential data and non-sovereign provider", "relecteur de commandes %s coupé pour l'instance %s : données confidentielles et fournisseur non souverain"},
 	"cli.flag.access":             {"access level for this run: read (default, read only), exec (commands on existing hosts and pods: commands.allow without asking, others confirmed), create (also ephemeral resources created and removed by clotr)", "niveau d'accès pour ce run : read (défaut, lecture seule), exec (commandes sur les hôtes et pods existants : commands.allow sans question, les autres confirmées), create (en plus, ressources éphémères créées et supprimées par clotr)"},
 }

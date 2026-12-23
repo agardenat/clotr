@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -1260,5 +1261,88 @@ func TestDeferredWithoutTerminal(t *testing.T) {
 	}
 	if _, err := in.escalate(WithGrant(ctx, access.Create), "demo_run_pod", access.Create, nil); err != nil {
 		t.Fatalf("accord explicite ignoré : %v", err)
+	}
+}
+
+func TestExecReview(t *testing.T) {
+	cmds, err := access.CompileCommands(access.Rules{Deny: []string{"demo-tool --drop **"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reviewed []access.ReviewRequest
+	verdict := access.Review{Decision: access.Allowed, Reason: "consultation", Model: "p/judge"}
+	var reviewErr error
+	var asked []string
+	var notices []string
+	var events []map[string]any
+	in := &Instance{Name: "demo", Client: "acme", Mode: "watch", commands: cmds, Approvals: access.NewApprovals()}
+	in.Audit = func(kind string, f map[string]any) {
+		if kind == "exec_decision" {
+			events = append(events, f)
+		}
+	}
+	in.Review = func(_ context.Context, req access.ReviewRequest) (access.Review, error) {
+		reviewed = append(reviewed, req)
+		return verdict, reviewErr
+	}
+	in.Confirm = func(_ context.Context, q string) (access.Answer, error) {
+		asked = append(asked, q)
+		return access.Once, nil
+	}
+	in.Notice = func(_, msg string) { notices = append(notices, msg) }
+	ctx := tools.WithCaller(context.Background(), tools.Caller{Task: "t3"})
+	last := func() map[string]any { return events[len(events)-1] }
+
+	if err := in.authorizeCommand(ctx, "h1", []string{"demo-tool", "--drop", "x"}); err == nil || len(reviewed) != 0 {
+		t.Fatalf("commands.deny contourné : %v, %d relectures", err, len(reviewed))
+	}
+	if err := in.authorizeCommand(ctx, "h1", []string{"cat", "/etc/os-release"}); err != nil || len(reviewed) != 0 {
+		t.Fatalf("lecture seule relue : %v, %d", err, len(reviewed))
+	}
+	if err := in.authorizeCommand(ctx, "h1", []string{"demo-tool", "--status"}); err != nil || len(asked) != 0 || len(reviewed) != 1 {
+		t.Fatalf("allow : %v, questions %v", err, asked)
+	}
+	r := reviewed[0]
+	if r.Instance != "demo" || r.Client != "acme" || r.Task != "t3" || r.Where != "h1" || r.Shell != "sh" || r.Command != "demo-tool --status" || r.NotReadOnly == "" || r.Level != "read" || r.Mode != "watch" {
+		t.Fatalf("requête : %+v", r)
+	}
+	if e := last(); e["decision"] != "reviewed_allow" || e["review_model"] != "p/judge" || e["review_reason"] != "consultation" || len(notices) != 1 || !strings.Contains(notices[0], "p/judge") {
+		t.Fatalf("trace allow : %v %v", e, notices)
+	}
+
+	verdict = access.Review{Decision: access.Denied, Reason: "redémarre un service", Model: "p/judge"}
+	err = in.authorizeCommand(ctx, "h1", []string{"demo-tool", "--restart"})
+	if err == nil || !strings.Contains(err.Error(), "redémarre un service") || len(asked) != 0 || last()["decision"] != "reviewed_deny" {
+		t.Fatalf("deny : %v, %v", err, asked)
+	}
+
+	verdict = access.Review{Decision: access.Ask, Reason: "effet incertain", Model: "p/judge"}
+	if err := in.authorizeCommand(ctx, "h1", []string{"demo-tool", "--maybe"}); err != nil || len(asked) != 1 || !strings.Contains(asked[0], "effet incertain") {
+		t.Fatalf("ask : %v, %v", err, asked)
+	}
+	if e := last(); e["decision"] != "confirmed" || e["review"] != "ask" {
+		t.Fatalf("trace ask : %v", e)
+	}
+
+	reviewErr = errors.New("HTTP 500")
+	if err := in.authorizeCommand(ctx, "h1", []string{"demo-tool", "--other"}); err != nil || len(asked) != 2 || last()["review_error"] != "HTTP 500" {
+		t.Fatalf("erreur du relecteur sans repli : %v, %v, %v", err, asked, last())
+	}
+	if !strings.Contains(in.commandsDesc(), "relecteur automatique") {
+		t.Fatalf("consigne : %s", in.commandsDesc())
+	}
+
+	store := &pending.Store{}
+	dir := t.TempDir()
+	store.Begin(filepath.Join(dir, pending.FileName))
+	headless := &Instance{Name: "demo", Pending: store, Review: in.Review}
+	reviewErr = nil
+	verdict = access.Review{Decision: access.Allowed, Model: "p/judge"}
+	if err := headless.authorizeCommand(ctx, "h1", []string{"demo-tool", "--status"}); err != nil || len(store.Items()) != 0 {
+		t.Fatalf("sans terminal, allow : %v, %+v", err, store.Items())
+	}
+	verdict = access.Review{Decision: access.Ask, Reason: "à valider", Model: "p/judge"}
+	if err := headless.authorizeCommand(ctx, "h1", []string{"demo-tool", "--maybe"}); err == nil || len(store.Items()) != 1 || !strings.Contains(store.Items()[0].Reason, "à valider") {
+		t.Fatalf("sans terminal, ask : %v, %+v", err, store.Items())
 	}
 }

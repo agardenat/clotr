@@ -27,6 +27,7 @@ func (rt *app) newRunner(events progress.Sink, reg *tools.Registry) *agent.Runne
 		KeepSteps:  *rt.cfg.Limits.HistoryKeepSteps,
 		ToolChars:  *rt.cfg.Limits.HistoryToolChars,
 		Budget:     rt.budget,
+		WebOff:     rt.webOff,
 	}
 	if rt.memory != nil {
 		r.ConcludeNotes = rt.memory.TaskNotes

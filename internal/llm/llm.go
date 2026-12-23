@@ -10,11 +10,13 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/sync/semaphore"
 
@@ -136,6 +138,7 @@ type Response struct {
 	Cost           Cost     `json:"-"`
 	ReasoningChars int      `json:"-"`
 	RateLimit      int      `json:"-"`
+	Injection      string   `json:"-"`
 }
 
 type Cost struct {
@@ -264,27 +267,88 @@ func Failover(err error) bool {
 }
 
 type Client struct {
-	baseURL        string
-	apiKey         string
-	headers        map[string]string
-	sessionHeader  string
-	stream         bool
-	requestTimeout time.Duration
-	idleTimeout    time.Duration
-	hc             *http.Client
+	baseURL         string
+	apiKey          string
+	headers         map[string]string
+	sessionHeader   string
+	stream          bool
+	requestTimeout  time.Duration
+	idleTimeout     time.Duration
+	hc              *http.Client
+	webOffHeaders   map[string]string
+	webOffParams    map[string]any
+	injectionHeader string
+	injectionRe     *regexp.Regexp
+	webOff          atomic.Bool
 }
 
 func NewClient(p config.Provider, limits config.Limits, hc *http.Client) *Client {
-	return &Client{
-		baseURL:        p.BaseURL,
-		apiKey:         p.APIKey(),
-		headers:        p.Headers,
-		sessionHeader:  p.SessionHeader,
-		stream:         p.Stream == nil || *p.Stream,
-		requestTimeout: limits.RequestTimeout.Duration,
-		idleTimeout:    limits.IdleTimeout.Duration,
-		hc:             hc,
+	c := &Client{
+		baseURL:         p.BaseURL,
+		apiKey:          p.APIKey(),
+		headers:         p.Headers,
+		sessionHeader:   p.SessionHeader,
+		stream:          p.Stream == nil || *p.Stream,
+		requestTimeout:  limits.RequestTimeout.Duration,
+		idleTimeout:     limits.IdleTimeout.Duration,
+		hc:              hc,
+		webOffHeaders:   p.WebOffHeaders,
+		webOffParams:    p.WebOffParams,
+		injectionHeader: p.InjectionHeader,
 	}
+	if p.InjectionReasoning != "" {
+		c.injectionRe, _ = regexp.Compile(p.InjectionReasoning)
+	}
+	return c
+}
+
+func (c *Client) SetWebOff(off bool) { c.webOff.Store(off) }
+
+const injectionExcerpt = 240
+
+func (c *Client) injection(h http.Header, reasoning string) string {
+	if c.injectionHeader != "" {
+		if v := strings.TrimSpace(h.Get(c.injectionHeader)); v != "" {
+			return c.injectionHeader + ": " + httpx.Snippet([]byte(v), 200)
+		}
+	}
+	if c.injectionRe == nil || reasoning == "" {
+		return ""
+	}
+	loc := c.injectionRe.FindStringIndex(reasoning)
+	if loc == nil {
+		return ""
+	}
+	start, end := max(0, loc[0]-injectionExcerpt/3), min(len(reasoning), loc[1]+injectionExcerpt)
+	for start > 0 && !utf8.RuneStart(reasoning[start]) {
+		start--
+	}
+	for end < len(reasoning) && !utf8.RuneStart(reasoning[end]) {
+		end++
+	}
+	return "reasoning: " + strings.Join(strings.Fields(reasoning[start:end]), " ")
+}
+
+func (c *Client) body(req Request) ([]byte, error) {
+	body, err := json.Marshal(req)
+	if err != nil || !c.webOff.Load() || len(c.webOffParams) == 0 {
+		return body, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(body, &m); err != nil {
+		return nil, err
+	}
+	for k, v := range c.webOffParams {
+		if _, set := m[k]; set {
+			continue
+		}
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		m[k] = raw
+	}
+	return json.Marshal(m)
 }
 
 type StreamProgress struct {
@@ -295,7 +359,7 @@ type StreamProgress struct {
 }
 
 func (c *Client) newRequest(ctx context.Context, req Request) (*http.Request, error) {
-	body, err := json.Marshal(req)
+	body, err := c.body(req)
 	if err != nil {
 		return nil, err
 	}
@@ -313,6 +377,11 @@ func (c *Client) newRequest(ctx context.Context, req Request) (*http.Request, er
 	}
 	for k, v := range c.headers {
 		hreq.Header.Set(k, v)
+	}
+	if c.webOff.Load() {
+		for k, v := range c.webOffHeaders {
+			hreq.Header.Set(k, v)
+		}
 	}
 	return hreq, nil
 }
@@ -363,10 +432,10 @@ func (c *Client) chatOnce(ctx context.Context, req Request) (*Response, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, apiError(resp)
 	}
-	return decodeResponse(resp)
+	return c.decodeResponse(resp)
 }
 
-func decodeResponse(resp *http.Response) (*Response, error) {
+func (c *Client) decodeResponse(resp *http.Response) (*Response, error) {
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
@@ -378,6 +447,22 @@ func decodeResponse(resp *http.Response) (*Response, error) {
 	if len(out.Choices) == 0 {
 		return nil, &APIError{Status: 502, Body: i18n.T("llm.no_choices")}
 	}
+	var r struct {
+		Choices []struct {
+			Message struct {
+				ReasoningContent string `json:"reasoning_content"`
+				Reasoning        string `json:"reasoning"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	var reasoning string
+	if json.Unmarshal(data, &r) == nil {
+		for _, ch := range r.Choices {
+			reasoning += ch.Message.ReasoningContent + ch.Message.Reasoning
+		}
+	}
+	out.ReasoningChars = len(reasoning)
+	out.Injection = c.injection(resp.Header, reasoning)
 	out.Cost = parseCost(resp.Header)
 	out.RateLimit = parseRateLimit(resp.Header)
 	return &out, nil
@@ -448,15 +533,16 @@ func (c *Client) chatStream(ctx context.Context, req Request) (*Response, error)
 		return nil, apiError(resp)
 	}
 	if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
-		return decodeResponse(resp)
+		return c.decodeResponse(resp)
 	}
 	var (
-		content  strings.Builder
-		tools    = map[int]*toolAcc{}
-		order    []int
-		finish   string
-		usage    Usage
-		progress StreamProgress
+		content   strings.Builder
+		tools     = map[int]*toolAcc{}
+		order     []int
+		finish    string
+		usage     Usage
+		progress  StreamProgress
+		reasoning strings.Builder
 	)
 	br := bufio.NewReaderSize(resp.Body, 64<<10)
 	for {
@@ -495,6 +581,9 @@ func (c *Client) chatStream(ctx context.Context, req Request) (*Response, error)
 				for _, r := range []*string{d.ReasoningContent, d.Reasoning} {
 					if r != nil {
 						progress.ReasoningChars += len(*r)
+						if c.injectionRe != nil {
+							reasoning.WriteString(*r)
+						}
 					}
 				}
 				for i, tc := range d.ToolCalls {
@@ -547,7 +636,7 @@ func (c *Client) chatStream(ctx context.Context, req Request) (*Response, error)
 		acc := tools[idx]
 		msg.ToolCalls = append(msg.ToolCalls, ToolCall{ID: acc.id, Type: "function", Function: FunctionCall{Name: acc.name, Arguments: acc.args.String()}})
 	}
-	return &Response{Choices: []Choice{{Message: msg, FinishReason: finish}}, Usage: usage, Cost: parseCost(resp.Header), ReasoningChars: progress.ReasoningChars, RateLimit: parseRateLimit(resp.Header)}, nil
+	return &Response{Choices: []Choice{{Message: msg, FinishReason: finish}}, Usage: usage, Cost: parseCost(resp.Header), ReasoningChars: progress.ReasoningChars, RateLimit: parseRateLimit(resp.Header), Injection: c.injection(resp.Header, reasoning.String())}, nil
 }
 
 type Chatter interface {
@@ -568,6 +657,12 @@ func NewPool(cfg *config.Config, hc *http.Client) *Pool {
 		p.gates[prov.Name] = newSharedRateGate(prov.MaxRequestsPerMinute, prov.Name)
 	}
 	return p
+}
+
+func (p *Pool) SetWebOff(off bool) {
+	for _, c := range p.clients {
+		c.SetWebOff(off)
+	}
 }
 
 func (p *Pool) Chat(ctx context.Context, provider string, req Request) (*Response, error) {
