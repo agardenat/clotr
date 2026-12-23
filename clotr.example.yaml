@@ -147,6 +147,7 @@ mcp:
     servers:
       - {alias: wiki}
       - {alias: web_search, name: websearch, allow: [web_search-search], enabled: true}
+      # - {alias: chat_as_me, auth: oauth, interactive_only: true}
       - {alias: mail, auth: oauth}
 
 templates:

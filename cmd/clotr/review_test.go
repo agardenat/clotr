@@ -207,3 +207,26 @@ func TestExecReviewerDecisions(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPInteractiveOnly(t *testing.T) {
+	cfg, err := config.Parse([]byte("providers:\n  - {name: p, base_url: http://127.0.0.1:1}\nmcp:\n  - name: gw\n    url: \"https://gw.example/{alias}/mcp\"\n    servers:\n      - {alias: team_chat}\n      - {alias: chat_as_me, auth: oauth, interactive_only: true}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var warns []string
+	warn := func(m string) { warns = append(warns, m) }
+	byName := map[string]config.MCPServer{}
+	for _, m := range cfg.MCP {
+		byName[m.Name] = m
+	}
+	shared, private := byName["team-chat"], byName["chat-as-me"]
+	if shared.InteractiveOnly || !private.InteractiveOnly || private.Auth != "oauth" {
+		t.Fatalf("dépliage : %+v %+v", shared, private)
+	}
+	if !mcpAttended(private, false, warn) || !mcpAttended(shared, true, warn) || len(warns) != 0 {
+		t.Fatalf("serveur coupé à tort : %v", warns)
+	}
+	if mcpAttended(private, true, warn) || len(warns) != 1 || !strings.Contains(warns[0], "chat-as-me") {
+		t.Fatalf("interactive_only ignoré sans terminal : %v", warns)
+	}
+}

@@ -951,14 +951,15 @@ func setup(ctx context.Context, o *options, withAudit bool) (*app, error) {
 		}
 	}
 	var mcpCfgs []config.MCPServer
+	headless := creds.CanPrompt() != nil
 	for _, m := range cfg.MCP {
 		if m.Name == cfg.WebSearch.MCP {
-			if o.webAllowed && m.IsEnabled() && !matchGroup(o.exclude, "mcp_"+m.Name) {
+			if o.webAllowed && m.IsEnabled() && !matchGroup(o.exclude, "mcp_"+m.Name) && mcpAttended(m, headless, warn) {
 				mcpCfgs = append(mcpCfgs, m)
 			}
 			continue
 		}
-		if filter.active("mcp_"+m.Name, m.IsEnabled()) {
+		if filter.active("mcp_"+m.Name, m.IsEnabled()) && mcpAttended(m, headless, warn) {
 			mcpCfgs = append(mcpCfgs, m)
 		}
 	}
@@ -1053,6 +1054,14 @@ func setup(ctx context.Context, o *options, withAudit bool) (*app, error) {
 	}
 	mcp.CloseLogins()
 	return rt, nil
+}
+
+func mcpAttended(m config.MCPServer, headless bool, warn func(string)) bool {
+	if m.InteractiveOnly && headless {
+		warn(i18n.T("cli.warn.mcp_interactive_only", m.Name))
+		return false
+	}
+	return true
 }
 
 func (rt *app) setWebOff(off bool) {

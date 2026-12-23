@@ -557,6 +557,8 @@ type MCPServer struct {
 	Enabled   *bool             `yaml:"enabled"`
 	Servers   []MCPAlias        `yaml:"servers"`
 
+	InteractiveOnly bool `yaml:"interactive_only"`
+
 	HeadersVault map[string]string `yaml:"-"`
 }
 
@@ -569,6 +571,8 @@ type MCPAlias struct {
 	Deny    []string          `yaml:"deny"`
 	Timeout Duration          `yaml:"timeout"`
 	Enabled *bool             `yaml:"enabled"`
+
+	InteractiveOnly *bool `yaml:"interactive_only"`
 }
 
 const (
@@ -617,6 +621,9 @@ func (c *Config) expandMCP() error {
 			}
 			if a.Enabled != nil {
 				e.Enabled = a.Enabled
+			}
+			if a.InteractiveOnly != nil {
+				e.InteractiveOnly = *a.InteractiveOnly
 			}
 			out = append(out, e)
 		}

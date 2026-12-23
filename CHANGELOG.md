@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.118.2] - 2026-12-23
+- Ajout : `interactive_only` sur un serveur ou un alias MCP, serveur coupé et signalé dans les runs sans terminal.
+
 ## [0.118.1] - 2026-12-23
 - Ajout : `exec_review.api: decisions`, trois questions (modifie, secrets, utile) envoyées à une route de décision (`path`, défaut `/decisions`), décision par seuils `deny_above`, `allow_below`, `relevant_above`, probabilités dans l'audit et le motif.
 
