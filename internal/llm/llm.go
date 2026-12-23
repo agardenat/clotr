@@ -659,6 +659,104 @@ func NewPool(cfg *config.Config, hc *http.Client) *Pool {
 	return p
 }
 
+type Predicate struct {
+	Type         string `json:"type"`
+	Name         string `json:"name"`
+	Instructions string `json:"instructions"`
+}
+
+type DecisionRequest struct {
+	Model     string      `json:"model"`
+	Input     string      `json:"input"`
+	Questions []Predicate `json:"questions"`
+}
+
+type DecisionResponse struct {
+	Answers []struct {
+		Name        string   `json:"name"`
+		Type        string   `json:"type"`
+		Probability *float64 `json:"probability"`
+	} `json:"answers"`
+	Usage struct {
+		InputTokens  int `json:"input_tokens"`
+		OutputTokens int `json:"output_tokens"`
+	} `json:"usage"`
+	Cost Cost `json:"-"`
+}
+
+func (r *DecisionResponse) Probability(name string) (float64, bool) {
+	for _, a := range r.Answers {
+		if a.Name == name && a.Probability != nil {
+			return *a.Probability, true
+		}
+	}
+	return 0, false
+}
+
+func (c *Client) decide(ctx context.Context, path string, req DecisionRequest) (*DecisionResponse, int, error) {
+	body, err := json.Marshal(req)
+	if err != nil {
+		return nil, 0, err
+	}
+	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, 0, err
+	}
+	hreq.Header.Set("Content-Type", "application/json")
+	hreq.Header.Set("User-Agent", httpx.UserAgent)
+	if c.apiKey != "" {
+		hreq.Header.Set("Authorization", "Bearer "+c.apiKey)
+	}
+	for k, v := range c.headers {
+		hreq.Header.Set(k, v)
+	}
+	resp, err := c.hc.Do(hreq)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, 0, apiError(resp)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, 0, err
+	}
+	var out DecisionResponse
+	if err := json.Unmarshal(data, &out); err != nil {
+		return nil, 0, i18n.E("llm.invalid_response", err)
+	}
+	out.Cost = parseCost(resp.Header)
+	return &out, parseRateLimit(resp.Header), nil
+}
+
+func (p *Pool) Decide(ctx context.Context, provider, path string, req DecisionRequest) (*DecisionResponse, error) {
+	c, ok := p.clients[provider]
+	if !ok {
+		return nil, i18n.E("llm.provider", provider)
+	}
+	if err := p.sems[provider].Acquire(ctx, 1); err != nil {
+		return nil, err
+	}
+	defer p.sems[provider].Release(1)
+	gate := p.gates[provider]
+	if err := gate.wait(ctx); err != nil {
+		return nil, err
+	}
+	resp, rate, err := c.decide(ctx, path, req)
+	var api *APIError
+	switch {
+	case err == nil:
+		gate.learn(rate)
+	case errors.As(err, &api):
+		gate.learn(api.RateLimit)
+		if api.Status == http.StatusTooManyRequests {
+			gate.block(api.RetryAfter)
+		}
+	}
+	return resp, err
+}
+
 func (p *Pool) SetWebOff(off bool) {
 	for _, c := range p.clients {
 		c.SetWebOff(off)

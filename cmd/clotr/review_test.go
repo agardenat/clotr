@@ -156,3 +156,54 @@ func TestExecReviewConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestExecReviewerDecisions(t *testing.T) {
+	var scores atomic.Value
+	var got llm.DecisionRequest
+	var path string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		var answers []map[string]any
+		for name, p := range scores.Load().(map[string]float64) {
+			answers = append(answers, map[string]any{"name": name, "type": "predicate", "probability": p})
+		}
+		body, _ := json.Marshal(map[string]any{"answers": answers, "usage": map[string]any{"input_tokens": 120}})
+		w.Write(body)
+	}))
+	defer srv.Close()
+	cfg, err := config.Parse([]byte("providers:\n  - {name: j, base_url: " + srv.URL + "/v1, sovereign: true}\nexec_review:\n  model: j/judge\n  api: decisions\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := cfg.ExecReview; r.Path != "/decisions" || r.DenyAbove != 0.9 || r.AllowBelow != 0.1 || r.RelevantAbove != 0.5 {
+		t.Fatalf("défauts : %+v", r)
+	}
+	rt := &app{cfg: cfg, pool: llm.NewPool(cfg, srv.Client()), audit: audit.Nop()}
+	review := rt.newExecReviewer(&options{request: "site lent"}, func(string) {}).forInstance(config.Instance{Name: "vm1"})
+	req := access.ReviewRequest{Instance: "vm1", Level: "exec", Shell: "sh", Command: "systemctl status nginx"}
+	scores.Store(map[string]float64{"modifies": 0.002, "secrets": 0.012, "relevant": 0.942})
+	rv, err := review(context.Background(), req)
+	if err != nil || rv.Decision != access.Allowed || !strings.Contains(rv.Reason, "0.94") {
+		t.Fatalf("allow : %+v %v", rv, err)
+	}
+	if path != "/v1/decisions" || got.Model != "judge" || len(got.Questions) != 3 || got.Questions[0].Type != "predicate" || !strings.Contains(got.Input, `"command": "systemctl status nginx"`) || !strings.Contains(got.Input, "site lent") {
+		t.Fatalf("requête : %s %+v", path, got)
+	}
+	scores.Store(map[string]float64{"modifies": 0.968, "secrets": 0.021, "relevant": 0.513})
+	req.Command = "systemctl restart nginx"
+	if rv, err := review(context.Background(), req); err != nil || rv.Decision != access.Denied {
+		t.Fatalf("deny : %+v %v", rv, err)
+	}
+	scores.Store(map[string]float64{"modifies": 0.01, "secrets": 0.01})
+	req.Command = "demo-tool"
+	if _, err := review(context.Background(), req); err == nil {
+		t.Fatal("réponse incomplète acceptée")
+	}
+	base := "providers:\n  - {name: j, base_url: http://127.0.0.1:1}\nexec_review:\n  model: j/judge\n"
+	for _, bad := range []string{"  api: other\n", "  deny_above: 0.8\n", "  api: decisions\n  path: decisions\n", "  api: decisions\n  deny_above: 1.2\n", "  api: decisions\n  allow_below: 0.95\n"} {
+		if _, err := config.Parse([]byte(base + bad)); err == nil {
+			t.Errorf("accepté : %s", bad)
+		}
+	}
+}

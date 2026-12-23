@@ -37,3 +37,22 @@ func TestReviewRequestMessage(t *testing.T) {
 		t.Fatal(m)
 	}
 }
+
+func TestScoreReview(t *testing.T) {
+	th := Thresholds{DenyAbove: 0.9, AllowBelow: 0.1, RelevantAbove: 0.5}
+	for _, c := range []struct {
+		m, s, r float64
+		want    Decision
+	}{
+		{0.002, 0.012, 0.942, Allowed},
+		{0.968, 0.021, 0.513, Denied},
+		{0.005, 0.982, 0.002, Denied},
+		{0.012, 0.103, 0.91, Ask},
+		{0.013, 0.032, 0.4, Ask},
+		{0.5, 0.5, 0.9, Ask},
+	} {
+		if got, reason := ScoreReview(c.m, c.s, c.r, th); got != c.want || reason == "" {
+			t.Errorf("%v : %v %q", c, got, reason)
+		}
+	}
+}

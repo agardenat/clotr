@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.118.1] - 2026-12-23
+- Ajout : `exec_review.api: decisions`, trois questions (modifie, secrets, utile) envoyées à une route de décision (`path`, défaut `/decisions`), décision par seuils `deny_above`, `allow_below`, `relevant_above`, probabilités dans l'audit et le motif.
+
 ## [0.118.0] - 2026-12-23
 - Ajout : `exec_review`, modèle relecteur des commandes non reconnues en lecture seule (`allow` exécute, `deny` refuse avec le motif, `ask` garde la question ou la mise en attente), audit `exec_review` et `exec_decision` (`review`, `review_model`, `review_reason`), `exec_review: off` par client.
 - Ajout : `providers[].web_off_headers` et `web_off_params`, envoyés quand la recherche web du run est coupée.

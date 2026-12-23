@@ -53,6 +53,7 @@ web_search:
 
 # exec_review:
 #   model: gateway/decision-model
+#   api: decisions
 #   timeout: 20s
 
 report_export:

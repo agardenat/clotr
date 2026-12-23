@@ -89,6 +89,8 @@ var accessMsgs = map[string]msg{
 	"tpl.arg.list":                {"%s: list expected, got %s", "%s : liste attendue, %s reçu"},
 	"access.review_format":        {"reviewer answer is not a JSON object: %q", "réponse du relecteur hors format JSON : %q"},
 	"access.review_decision":      {"unknown reviewer decision %q (allow, deny, ask)", "décision du relecteur %q inconnue (allow, deny, ask)"},
+	"access.review_scores":        {"modifies %.2f, secrets %.2f, useful %.2f", "modifie %.2f, secrets %.2f, utile %.2f"},
+	"access.review_answer":        {"reviewer answer without probability for %q", "réponse du relecteur sans probabilité pour %q"},
 	"access.review_empty":         {"empty reviewer answer", "réponse du relecteur vide"},
 	"exec.review_allowed":         {"instance %s, %s: %s run, approved by %s: %s", "instance %s, %s : %s exécutée, validée par %s : %s"},
 	"exec.review_ask":             {"%v; reviewer %s: %s", "%v ; relecteur %s : %s"},

@@ -138,8 +138,13 @@ type WebSearch struct {
 var requestKeys = []string{"model", "messages", "tools", "temperature", "max_tokens", "reasoning_effort", "stream", "stream_options"}
 
 type ExecReview struct {
-	Model   string   `yaml:"model"`
-	Timeout Duration `yaml:"timeout"`
+	Model         string   `yaml:"model"`
+	API           string   `yaml:"api"`
+	Path          string   `yaml:"path"`
+	Timeout       Duration `yaml:"timeout"`
+	DenyAbove     float64  `yaml:"deny_above"`
+	AllowBelow    float64  `yaml:"allow_below"`
+	RelevantAbove float64  `yaml:"relevant_above"`
 }
 
 func ValidWebPolicy(p string) bool {
@@ -882,8 +887,27 @@ func (c *Config) applyDefaults() {
 	if c.WebSearch.Policy == "" {
 		c.WebSearch.Policy = "ask"
 	}
-	if c.ExecReview.Model != "" && c.ExecReview.Timeout.Duration == 0 {
-		c.ExecReview.Timeout.Duration = 20 * time.Second
+	if r := &c.ExecReview; r.Model != "" {
+		if r.Timeout.Duration == 0 {
+			r.Timeout.Duration = 20 * time.Second
+		}
+		if r.API == "" {
+			r.API = "chat"
+		}
+		if r.API == "decisions" {
+			if r.Path == "" {
+				r.Path = "/decisions"
+			}
+			if r.DenyAbove == 0 {
+				r.DenyAbove = 0.9
+			}
+			if r.AllowBelow == 0 {
+				r.AllowBelow = 0.1
+			}
+			if r.RelevantAbove == 0 {
+				r.RelevantAbove = 0.5
+			}
+		}
 	}
 	if c.Catalog.CacheTTL.Duration <= 0 {
 		c.Catalog.CacheTTL.Duration = time.Hour
@@ -1115,6 +1139,28 @@ func (c *Config) validate() error {
 	}
 	if c.ExecReview.Timeout.Duration < 0 {
 		fail(i18n.T("config.review_timeout"))
+	}
+	if r := c.ExecReview; r.Model != "" {
+		switch r.API {
+		case "chat":
+			if r.Path != "" || r.DenyAbove != 0 || r.AllowBelow != 0 || r.RelevantAbove != 0 {
+				fail(i18n.T("config.review_chat_keys"))
+			}
+		case "decisions":
+			if !strings.HasPrefix(r.Path, "/") {
+				fail(i18n.T("config.review_path", r.Path))
+			}
+			for _, v := range []float64{r.DenyAbove, r.AllowBelow, r.RelevantAbove} {
+				if v <= 0 || v >= 1 {
+					fail(i18n.T("config.review_threshold", v))
+				}
+			}
+			if r.AllowBelow >= r.DenyAbove {
+				fail(i18n.T("config.review_thresholds", r.AllowBelow, r.DenyAbove))
+			}
+		default:
+			fail(i18n.T("config.review_api", r.API))
+		}
 	}
 	for _, name := range c.CVE.Sources {
 		if !sources.Known(name) {
